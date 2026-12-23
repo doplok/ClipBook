@@ -58,7 +58,7 @@ ClipBook does not request internet access. The microphone is only used when you 
 
 ## Found a bug?
 
-Open an **[Issue](../../issues)** and tell us what happened, your phone model and your Android version.
+ClipBook is still in development and may have bugs. If you find one, open an **[Issue](../../issues)** and tell us what happened, your phone model and your Android version.
 
 ## For developers
 
