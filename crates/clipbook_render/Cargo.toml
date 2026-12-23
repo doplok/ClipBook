@@ -1,0 +1,9 @@
+[package]
+name = "clipbook_render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+clipbook_nucleo = { version = "0.1.0", path = "../clipbook_nucleo" }

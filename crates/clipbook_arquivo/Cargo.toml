@@ -1,0 +1,19 @@
+[package]
+name = "clipbook_arquivo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+clipbook_nucleo = { version = "0.1.0", path = "../clipbook_nucleo" }
+jpeg-decoder = { version = "0.3", default-features = false }
+png = "0.18.1"
+ruzstd = "0.9.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+thiserror = "2.0.21"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+clipbook_audio = { version = "0.1.0", path = "../clipbook_audio" }
+clipbook_render = { path = "../clipbook_render" }

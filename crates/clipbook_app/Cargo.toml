@@ -1,0 +1,36 @@
+[package]
+name = "clipbook_app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# cdylib = libclipbook.so para o Android; rlib = usado pelo binário de desktop
+name = "clipbook"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "clipbook"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+clipbook_arquivo = { path = "../clipbook_arquivo" }
+clipbook_ferramentas = { path = "../clipbook_ferramentas" }
+clipbook_nucleo = { path = "../clipbook_nucleo" }
+clipbook_render = { path = "../clipbook_render" }
+log = "0.4"
+clipbook_audio = { version = "0.1.0", path = "../clipbook_audio" }
+clipbook_video = { version = "0.1.0", path = "../clipbook_video" }
+cpal = "0.18.2"
+serde_json = "1"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe = "0.38.0"
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.38.0", default-features = false, features = ["wgpu", "default_fonts", "android-game-activity"] }
+android_logger = "0.15"
+winit = { version = "0.30.13", default-features = false, features = ["android-game-activity"] }
+jni = "0.22.4"
+ndk = { version = "0.9.0", features = ["media", "api-level-26"] }

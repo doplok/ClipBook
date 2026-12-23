@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pastas que o ClipBook pode compartilhar com outros apps (FileProvider). -->
+<paths>
+    <files-path name="exportados" path="clipbook/exportados/" />
+</paths>

@@ -1,0 +1,697 @@
+# Textos do ClipBook 1.0: português <TAB> inglês. Linhas com # abrem um grupo.
+# As marcas {} e {nome} são trocadas pelo app (números, nomes): ficam iguais nas duas línguas.
+# Introdução
+Bem-vindo ao ClipBook	Welcome to ClipBook
+Desenhe, anime e dê vida às suas ideias, quadro a quadro.	Draw, animate and bring your ideas to life, frame by frame.
+Desenhe e veja mexer	Draw it and watch it move
+Cada desenho é um frame. Passando rápido, eles viram movimento. Desenhe aqui em cima!	Each drawing is a frame. Played fast, they become motion. Draw up here!
+O Tweening faz o meio	Tweening fills in the middle
+Você desenha o começo e o fim, e o app cria os frames do meio. Arraste a estrela.	You draw the start and the end, and the app makes the frames in between. Drag the star.
+Pronto para animar	Ready to animate
+Exporte em vídeo, GIF ou spritesheet. Para ver esta introdução de novo, vá em Configurações.	Export as video, GIF or spritesheet. To see this intro again, go to Settings.
+Pular	Skip
+Próximo	Next
+Voltar	Back
+Começar a animar	Start animating
+Limpar	Clear
+Vídeo	Video
+GIF	GIF
+Spritesheet	Spritesheet
+# Projetos (tela inicial)
+ClipBook	ClipBook
+Projetos	Projects
+Exportados	Exports
+Importar .fc ou .clipbook	Import .fc or .clipbook
+Atualizar lista	Refresh list
+INÍCIO	HOME
+BUSCAR	SEARCH
+Buscar por nome	Search by name
+Projeto {}	Project {}
+Nenhum filme exportado ainda.	Nothing exported yet.
+No editor, toque em Compartilhar para exportar MP4 ou GIF.	In the editor, tap Share to export an MP4 or GIF.
+Toque em + para criar sua primeira animação	Tap + to make your first animation
+{} · {} fps	{} · {} fps
+Renomear	Rename
+Duplicar	Duplicate
+Compartilhar .clipbook	Share .clipbook
+Apagar (fica 30 dias na lixeira)	Delete (kept in the trash for 30 days)
+Apagar	Delete
+Novo projeto	New project
+Criar	Create
+Salvar	Save
+Cancelar	Cancel
+16:9 HD	16:9 HD
+Sem título	Untitled
+{} (cópia)	{} (copy)
+Importado do FlipaClip	Imported from FlipaClip
+Para importar do FlipaClip, toque no arquivo .fc no seu gerenciador de arquivos e escolha ClipBook.	To import from FlipaClip, tap the .fc file in your file manager and choose ClipBook.
+Para importar do FlipaClip, arraste um arquivo .fc (ou .clipbook) para esta janela.	To import from FlipaClip, drag an .fc (or .clipbook) file into this window.
+Não foi possível abrir: {e}	Couldn't open: {e}
+"{}" importado ({} frames).	"{}" imported ({} frames).
+Não foi possível importar: {e}	Couldn't import: {e}
+Abra um projeto e então adicione a imagem (menu de opções do editor).	Open a project, then add the image (editor's options menu).
+Abra um projeto e então adicione o áudio (botão de música no editor).	Open a project, then add the audio (music button in the editor).
+Não foi possível ler o arquivo: {e}	Couldn't read the file: {e}
+Erro ao criar: {e}	Couldn't create: {e}
+Erro ao duplicar: {e}	Couldn't duplicate: {e}
+Erro ao renomear: {e}	Couldn't rename: {e}
+Projeto movido para a lixeira (30 dias).	Project moved to the trash (30 days).
+Erro ao apagar: {e}	Couldn't delete: {e}
+Salvo em {}	Saved to {}
+Erro ao exportar: {e}	Couldn't export: {e}
+Toque de novo para sair	Tap again to exit
+# Configurações
+Configurações	Settings
+Modo do editor	Editor mode
+Modo Simples	Simple mode
+Simples e direto: uma tira de frames. Duplicar, segurar e apagar valem para todas as camadas juntas.	Simple and direct: one strip of frames. Duplicate, hold and delete apply to all layers together.
+Modo Completo	Pro mode
+Puxe a tira para cima e cada camada ganha a sua linha, com Loop, Tweening e o áudio embaixo.	Pull the strip up and each layer gets its own row, with Loop, Tweening and audio below.
+Você pode trocar quando quiser: seus projetos abrem nos dois, sem mudar nada na animação.	Switch any time: your projects open in both, and nothing in the animation changes.
+Idioma	Language
+Automático	Automatic
+Português	Português
+English	English
+Automático segue o idioma do celular. Em outro idioma, o app abre em inglês. Os nomes dos seus projetos e camadas nunca mudam.	Automatic follows your phone's language. In any other language, the app opens in English. Your project and layer names don't change.
+Telas	Screens
+Reduzir movimento	Reduce motion
+segue o Android (Remover animações)	follows Android (Remove animations)
+cartões e balões aparecem sem deslizar	cards and bubbles appear without sliding
+Ver a introdução de novo	See the intro again
+Pressão por dedo	Finger pressure
+Redefinir	Reset
+Rápido afina	Fast gets thinner
+Rápido engrossa	Fast gets thicker
+Intensidade	Strength
+Ponta final	Tail taper
+Para usar, ligue "Pressão por dedo" no menu do pincel (toque de novo no pincel já escolhido). A caneta usa a própria pressão.	To use it, turn on "Finger pressure" in the brush menu (tap the brush again when it's already chosen). A stylus uses real pressure.
+# Barra de cima e ferramentas
+Régua	Ruler
+Copiar	Copy
+Colar	Paste
+Desfazer	Undo
+Refazer	Redo
+Ajustar à tela	Fit to screen
+Exportar	Export
+Opções	Options
+OK	OK
+Animar	Animate
+Usar symbol	Use symbol
+Texto	Text
+Tamanho	Size
+Dureza	Hardness
+Estabilizador	Stabilizer
+0 = desligado. Mais alto: o traço segue o dedo com atraso e fica mais liso.	0 = off. Higher: the stroke follows your finger with a delay and gets smoother.
+Borda dura (pixels secos, estilo pixel art)	Hard edge (crisp pixels, pixel-art style)
+A velocidade do dedo muda a espessura e o fim do traço afina. Os ajustes ficam nas Configurações do app.	Finger speed changes the thickness and the stroke tapers at the end. Adjust it in the app's Settings.
+Pressão da caneta muda o tamanho	Stylus pressure changes the size
+Toque e segure no desenho para pegar a cor.	Touch and hold the drawing to pick its color.
+Força	Strength
+Borda dura (apaga pixels inteiros)	Hard edge (erases whole pixels)
+Cor	Color
+Tolerância	Tolerance
+Fechar lacunas (px)	Close gaps (px)
+Cor copiada	Color copied
+Esta camada está travada	This layer is locked
+A camada {} está travada	Layer {} is locked
+A camada {n} está travada	Layer {n} is locked
+Aqui o balde não tem onde parar. Toque dentro da câmera ou de um desenho.	The fill has nowhere to stop here. Tap inside the camera or a drawing.
+Não foi possível salvar: {e}	Couldn't save: {e}
+Imagem	Image
+Não consegui abrir a imagem: {e}	Couldn't open the image: {e}
+Imagem numa camada nova. Arraste para posicionar e toque em OK.	Image on a new layer. Drag to place it and tap OK.
+Risque perto da linha: o traço segue a forma. Longe dela, sai livre.	Draw near the line: the stroke follows the shape. Away from it, it's free.
+Régua travada: só dá para desenhar	Ruler locked: drawing only
+Régua solta: puxe as bolinhas	Ruler unlocked: drag the dots
+Raio	Radius
+Largura	Width
+Altura	Height
+Ângulo	Angle
+# Cor
+Novos tipos de pincel chegam em breve	New brush types coming soon
+Toque no desenho para pegar a cor	Tap the drawing to pick a color
+Pronto	Done
+Pegar cor do desenho	Pick color from drawing
+Cores salvas (toque e segure para tirar)	Saved colors (touch and hold to remove)
+Salvar a cor atual	Save current color
+# Onion skin
+Onion skin	Onion skin
+Ligado	On
+Antes	Before
+Depois	After
+Opacidade	Opacity
+Colorido	Tinted
+Cores originais	Original colors
+Todas as camadas	All layers
+desligado, só a camada escolhida	off: only the chosen layer
+Emendar o fim no começo	Wrap the end to the start
+no primeiro frame, mostra os últimos (ciclos)	on the first frame, shows the last ones (cycles)
+Onion skin ligado	Onion skin on
+antes	before
+depois	after
+Onion skin (segure para ajustar)	Onion skin (hold to adjust)
+Ajustar	Adjust
+# Seleção (Laço) e texto
+Perspectiva	Perspective
+Deformar	Warp
+Editar texto	Edit text
+Espelhar ↔	Flip ↔
+Espelhar ↕	Flip ↕
+Tamanho original	Original size
+Virar Tweening	Make Tweening
+Apagado	Deleted
+Toque no symbol ou contorne	Tap the symbol or draw around it
+Contorne o que quer mover	Draw around what you want to move
+Selecionar tudo	Select all
+Toque no canvas para escrever	Tap the canvas to type
+Digite o texto	Type your text
+Mono	Mono
+Negrito	Bold
+Esquerda	Left
+Centro	Center
+Direita	Right
+Contorno	Outline
+Toque no canvas para escrever. Depois arraste para mover. Os cantos mudam o tamanho da letra, os lados esticam, e a bolinha de cima gira.	Tap the canvas to type. Then drag to move. The corners change the font size, the sides stretch, and the top dot rotates.
+Contorne o desenho com o dedo. Depois arraste para mover. Os cantos mudam o tamanho, as barrinhas dos lados esticam e a bolinha de cima gira. A bolinha branca do meio é o pivô: ele gira e estica em volta dela. Toque fora para confirmar.	Draw around the drawing with your finger. Then drag to move. The corners resize, the side handles stretch and the top dot rotates. The white dot in the middle is the pivot: it rotates and stretches around it. Tap outside to confirm.
+É muita coisa de uma vez. Contorne só uma parte.	That's too much at once. Draw around just a part.
+Limite de {} camadas: usando a camada atual	Limit of {} layers: using the current layer
+Copiado. Vá para outro frame ou camada e toque em Colar.	Copied. Go to another frame or layer and tap Paste.
+Não há desenho neste frame	There's no drawing on this frame
+Nada desenhado dentro do laço	Nothing drawn inside the lasso
+# Camadas
+Camadas	Layers
+Camada 1	Layer 1
+Camada {}	Layer {}
++  Nova camada	+  New layer
+Limite de 10 camadas normais	Limit of 10 normal layers
+Limite de {} camadas normais	Limit of {} normal layers
+Limite de {} camadas	Limit of {} layers
+Fundo  ·  	Background  ·  
+Tweening  ·  	Tweening  ·  
+máscara  ·  	mask  ·  
+Nome da camada	Layer name
+Mesclagem:	Blending:
+Normal	Normal
+Multiplicar	Multiply
+Adicionar	Add
+Sobrepor	Overlay
+cobre o que está embaixo	covers what's below
+escurece; ótimo para sombras	darkens; great for shadows
+clareia; para brilho e luz (some sobre o branco)	lightens; for glow and light (vanishes over white)
+realça contraste; use sobre cores médias	boosts contrast; use over mid colors
+Máscara, Profundidade e Fixa na tela	Mask, Depth and Fixed to screen
+Transformar em Tweening	Turn into Tweening
+A camada inteira vira um symbol que você move com keyframes	The whole layer becomes a symbol you move with keyframes
+Apagar camada	Delete layer
+# Ficha da camada (Máscara, Profundidade, Fixa na tela)
+vai junto	moves along
+profundidade {:.0}%	depth {:.0}%
+fixa na tela	fixed to screen
+{} fps	{} fps
+Profundidade	Depth
+Fixa na tela	Fixed to screen
+Anda	Moves
+Anda junto com a cena, como hoje.	Moves along with the scene, as usual.
+Anda mais devagar que a cena, como uma montanha lá no fundo.	Moves slower than the scene, like a mountain far away.
+Não sai do lugar no vídeo. Bom para título, logo e placar.	Stays put in the video. Good for titles, logos and scores.
+Recortada por {q}.	Clipped by {q}.
+Tirar da máscara	Remove from mask
+É uma máscara	It's a mask
+Usar como máscara	Use as mask
+Quem ela recorta:	What it clips:
+Mostrar dentro	Show inside
+Mostrar fora	Show outside
+A forma laranja só aparece enquanto você mexe nela. No play e no vídeo, some.	The orange shape only shows while you edit it. It's gone in playback and in the video.
+O desenho dela vira um recorte para a camada de baixo.	Its drawing becomes a cutout for the layer below.
+Nome, olho, cadeado e mesclagem	Name, eye, lock and blending
+Não há camada embaixo desta para recortar	There's no layer below this one to clip
+# Background
+Background	Background
+Fundo	Background
+Fundo cortado	Background cut
+Mudar este	Change this one
+O fundo já troca neste frame. Mova a agulha para cortar em outro lugar.	The background already changes on this frame. Move the playhead to cut somewhere else.
+O último pedaço do fundo não pode ser apagado.	The last piece of the background can't be deleted.
+até o fim	to the end
+até o frame {}	to frame {}
+Pedaço {} de {n} · do frame {ini} {fim}	Piece {} of {n} · from frame {ini} {fim}
+Visível	Visible
+desligado, o fundo fica transparente	off: the background is transparent
+Desenhar no fundo	Draw on background
+Limpar desenho	Clear drawing
+✂ Cortar aqui	✂ Cut here
+Apagar pedaço	Delete piece
+O fundo fica sempre embaixo de todas as camadas e não entra nos symbols.	The background always stays below every layer and doesn't go into symbols.
+{n} pedaços	{n} pieces
+# Timeline
+Frame anterior	Previous frame
+Próximo frame	Next frame
+Toque no nome: vai ou fica	Tap the name: moves or stays
+Ímã: gruda no começo dos frames	Magnet: snaps to frame starts
+Ímã ligado: gruda no começo dos frames	Magnet on: snaps to frame starts
+Ímã desligado: para em qualquer instante	Magnet off: stops anywhere
+1 keyframe	1 keyframe
+{n} keyframes	{n} keyframes
+Desagrupar	Ungroup
+Dividir	Split
+Selecionar	Select
+Arraste na timeline para marcar os frames	Drag on the timeline to mark frames
+Copiar, colar, duplicar, limpar, apagar	Copy, paste, duplicate, clear, delete
+Toque num frame da timeline primeiro.	Tap a frame on the timeline first.
+Para dividir, deixe o triângulo no meio de um loop ou escolha um áudio.	To split, put the playhead inside a loop or choose an audio clip.
+Não há um loop neste frame.	There's no loop on this frame.
+Copiado. Escolha outro frame e toque em Menu, Colar.	Copied. Choose another frame and tap Menu, Paste.
+O symbol desse frame não existe mais.	This frame's symbol no longer exists.
+Loop · {n} frames	Loop · {n} frames
+Frame {}	Frame {}
+Loop	Loop
+Mover	Move
+Para um loop, marque frames vizinhos da mesma camada normal.	For a loop, mark neighboring frames on the same normal layer.
+Para um symbol, marque frames vizinhos da mesma camada normal.	For a symbol, mark neighboring frames on the same normal layer.
+Loop criado. Puxe a borda roxa para repetir.	Loop created. Pull the purple edge to repeat it.
+Exposição +1	Exposure +1
+Exposição −1	Exposure −1
+Duplicar (cópia)	Duplicate (copy)
+Repetir o mesmo desenho	Repeat the same drawing
+Inserir vazio antes	Insert empty before
+Inserir vazio depois	Insert empty after
+Não dá para encurtar: a camada {camada} tem um desenho que só aparece nesse frame.	Can't shorten: layer {camada} has a drawing that only appears on this frame.
+# Inbetween
+Constante	Linear
+A mesma velocidade do começo ao fim.	The same speed from start to end.
+Acelera	Ease in
+Começa devagar e vai ganhando velocidade.	Starts slow and picks up speed.
+Freia	Ease out
+Começa rápido e vai parando.	Starts fast and slows down.
+Suave	Smooth
+Devagar nas duas pontas, rápido no meio.	Slow at both ends, fast in the middle.
+Deixe o triângulo num frame com desenho: ele é o começo do movimento.	Put the playhead on a frame with a drawing: it's where the motion starts.
+A camada {} está escondida	Layer {} is hidden
+Agora toque no frame final, na mesma camada	Now tap the end frame, on the same layer
+O frame final tem que estar na mesma camada.	The end frame must be on the same layer.
+Esse é o frame inicial. Toque em outro.	That's the start frame. Tap another one.
+Esse frame está vazio. Toque num frame com desenho.	That frame is empty. Tap a frame with a drawing.
+{nome} divide o frame com outras coisas. Numa camada só dele, o Inbetween capta também giro, tamanho e formato.	{nome} shares the frame with other things. On a layer of its own, Inbetween also picks up rotation, size and shape.
+Só a posição	Position only
+só a posição	position only
+Camada só dele	Its own layer
+Symbol	Symbol
+Agora gire ou aumente este frame. Depois, toque no Inbetween de novo.	Now rotate or scale this frame. Then tap Inbetween again.
+# Câmera
+Câmera	Camera
+Keyframe criado no frame {}	Keyframe created on frame {}
+Câmera criada. Ela começa do tamanho do canvas.	Camera created. It starts at the canvas size.
+Câmera ligada	Camera on
+desligada	off
+A câmera precisa de pelo menos um keyframe	The camera needs at least one keyframe
+Keyframe	Keyframe
+Velocidade	Easing
+Visor	Viewfinder
+Mais	More
+A velocidade vale entre dois keyframes. Crie mais um.	Easing works between two keyframes. Create one more.
+Arraste a cena. Dois dedos dão zoom e giro.	Drag the scene. Two fingers zoom and rotate.
+Arraste o retângulo da câmera	Drag the camera rectangle
+Do frame {} ao {}	From frame {} to {}
+Puxe as bolinhas do gráfico para criar a sua.	Drag the graph's dots to make your own.
+Corte	Cut
+Fica parada e pula de uma vez no próximo keyframe.	Stays still and jumps straight to the next keyframe.
+Sua	Custom
+Testar este trecho	Test this part
+Testar	Test
+Lisa	Smooth
+Igual aos desenhos	Same as drawings
+Anda só quando o desenho muda. Use quando a câmera segue um personagem.	Moves only when the drawing changes. Use it when the camera follows a character.
+Anda bem liso, perto de 60 fps. Os desenhos continuam no fps do projeto.	Moves very smoothly, near 60 fps. The drawings stay at the project's fps.
+Para os lados	Sideways
+Para cima e para baixo	Up and down
+Zoom	Zoom
+Giro	Rotation
+Voltar ao normal	Reset
+Colar keyframe	Paste keyframe
+Fora da câmera	Outside the camera
+Escuro	Dark
+Claro	Light
+Imagem de fundo	Background image
+Repetida	Tiled
+Só no canvas	Canvas only
+Desligar	Turn off
+Apagar câmera	Delete camera
+Câmera apagada. O desfazer traz de volta.	Camera deleted. Undo brings it back.
+Câmera desligada. O que está fora ficou guardado.	Camera off. What's outside was kept.
+Tweening	Tweening
+Copiado. Em outro frame: Mais, Colar keyframe.	Copied. On another frame: More, Paste keyframe.
+Keyframe foi para o frame {}	Keyframe moved to frame {}
+# Menu de opções
+Projeto	Project
+nome, velocidade, tamanho	name, speed, size
+Ver todos os frames	See all frames
+toque em um para ir até ele	tap one to go to it
+Todos os frames	All frames
+Mover a cena toda	Move entire scene
+arrastar, girar ou aumentar todos os frames de uma vez	drag, rotate or scale every frame at once
+Biblioteca	Library
+os symbols do projeto	the project's symbols
+1 symbol	1 symbol
+{n} symbols	{n} symbols
+{} symbols	{} symbols
+desenhos de antes e depois, transparentes	see-through drawings from before and after
+Grade	Grid
+quadriculado de apoio	guide grid
+Mostrar grade	Show grid
+Quadrado	Square
+ px	 px
+A grade só aparece aqui no editor; não vai para o desenho nem para o vídeo.	The grid only shows here in the editor; it doesn't go into the drawing or the video.
+Adicionar imagem	Add image
+PNG ou JPG, vira uma seleção para posicionar	PNG or JPG, becomes a selection to place
+Arraste uma imagem (PNG ou JPG) para a janela do ClipBook.	Drag an image (PNG or JPG) into the ClipBook window.
+Adicionar vídeo	Add video
+em breve	coming soon
+Adicionar vídeo chega numa próxima versão	Add video is coming in a future version
+Tela cheia	Full screen
+esconde os botões e toca a animação	hides the buttons and plays the animation
+Exportar vídeo, GIF ou imagens	Export video, GIF or images
+Nome	Name
+Nome do projeto	Project name
+ fps	 fps
+Animar a camada atual em	Animate the current layer on
+cada frame um desenho	a drawing every frame
+cada desenho dura 2 frames	each drawing lasts 2 frames
+cada desenho dura 3 frames	each drawing lasts 3 frames
+{} × {} px  ·  {} frames  ·  {:.1} s  ·  {} camadas	{} × {} px  ·  {} frames  ·  {:.1} s  ·  {} layers
+# Mover a cena toda
+As camadas estão travadas. Destranque para mover.	The layers are locked. Unlock them to move.
+Não há nada desenhado nesses frames.	There's nothing drawn on these frames.
+Toque no nome de uma camada para ela ir junto	Tap a layer's name to bring it along
+Marcados	Marked
+Todos	All
+Todos os frames vão	All frames move
+Vão os frames {} a {}	Frames {} to {} move
+Mover todos os frames	Move all frames
+Pronto: {frames} {} em {n} {}, e um Desfazer volta tudo	Done: {frames} {} on {n} {}, and one Undo reverts it all
+Não deu para mover. Nada mudou.	Couldn't move. Nothing changed.
+Movendo os frames	Moving frames
+# Exportar
+Pequeno	Small
+Médio	Medium
+Grande	Large
+Formato	Format
+Vídeo (MP4)	Video (MP4)
+Com som. Para WhatsApp, YouTube, TikTok…	With sound. For WhatsApp, YouTube, TikTok…
+GIF animado	Animated GIF
+Sem som, em loop. Arquivo pequeno.	No sound, loops. Small file.
+Imagens PNG	PNG images
+Uma imagem por frame, com o fundo transparente.	One image per frame, with a transparent background.
+Projeto (.clipbook)	Project (.clipbook)
+Para continuar editando em outro aparelho.	To keep editing on another device.
+GIF não tem som; use MP4 para levar o áudio.	GIF has no sound; use MP4 to keep the audio.
+a exportação falhou de forma inesperada; o projeto foi recarregado do disco	the export failed unexpectedly; the project was reloaded from storage
+Exportando {}…	Exporting {}…
+PNG	PNG
+Exportando. Para parar, toque em Cancelar.	Exporting. To stop, tap Cancel.
+Pronto!	Done!
+Compartilhar	Share
+Salvar na galeria	Save to gallery
+Salvo em {caminho}	Saved to {caminho}
+Voltar ao editor	Back to editor
+Não foi possível exportar: {e}	Couldn't export: {e}
+sem áudio	no audio
+{} áudio(s)	{} audio clip(s)
+ (movimentos a {fps})	 (motion at {fps})
+{} frames · {} fps{lisa} · {:.1} s · {som}	{} frames · {} fps{lisa} · {:.1} s · {som}
+o aparelho não tem codificador AAC	this device has no AAC encoder
+o codificador AAC travou	the AAC encoder stopped responding
+o codificador AAC não gerou áudio	the AAC encoder produced no audio
+nenhuma saída de áudio	no audio output
+formato de saída {outro:?} não suportado	output format {outro:?} not supported
+# Áudio
+Áudio	Audio
+Áudio {}	Audio {}
+Limite de {MAX_ARQUIVOS_AUDIO} arquivos de áudio por projeto.	Limit of {MAX_ARQUIVOS_AUDIO} audio files per project.
+Limite de {MAX_TRECHOS} pedaços de áudio por projeto.	Limit of {MAX_TRECHOS} audio clips per project.
+Não foi possível abrir o áudio: {e}	Couldn't open the audio: {e}
+Todas as camadas de áudio estão travadas.	All audio layers are locked.
+Áudio "{nome}" adicionado ({:.1} s).	Audio "{nome}" added ({:.1} s).
+\nA animação tem {:.1} s: o resto do áudio só toca se você adicionar frames.	\nThe animation is {:.1} s long: the rest of the audio only plays if you add frames.
+Esta camada de áudio está travada.	This audio layer is locked.
+Para dividir, deixe o triângulo no meio do áudio escolhido.	To split, put the playhead inside the chosen audio clip.
+{}  ·  frame {quadro}	{}  ·  frame {quadro}
+Toque no + para adicionar um áudio (mp3, m4a, wav, ogg, flac).	Tap + to add audio (mp3, m4a, wav, ogg, flac).
+Toque num trecho para escolher. Arraste para mover; puxe as bordas para cortar. Pinça ou lupas mudam o zoom.	Tap a clip to choose it. Drag to move; pull the edges to trim. Pinch or the magnifiers zoom.
+Arraste um arquivo de áudio para a janela do ClipBook.	Drag an audio file into the ClipBook window.
+Volume	Volume
+Não toca: {e}	Won't play: {e}
+Começar aqui	Start here
+Começar no frame atual	Start at current frame
+carregando…	loading…
+# Symbols
+Symbols	Symbols
+Criar symbol	Create symbol
+Cada camada Tweening tem um symbol só. Escolha uma camada normal.	Each Tweening layer has only one symbol. Choose a normal layer.
+Um symbol não pode ficar dentro dele mesmo.	A symbol can't go inside itself.
+Limite de {MAX_NIVEIS} symbols um dentro do outro.	Limit of {MAX_NIVEIS} symbols nested inside each other.
+{nome} entrou neste frame	{nome} was added to this frame
+O fundo não vira symbol. Copie o desenho para outra camada antes.	The background can't become a symbol. Copy the drawing to another layer first.
+Não há nada desenhado aí.	There's nothing drawn there.
+{nome} está na Biblioteca	{nome} is in the Library
+Virou desenho comum e soltou do symbol	Became a plain drawing, no longer a symbol
+Dois toques com o Laço para editar o symbol	Double-tap with the Lasso to edit the symbol
+Contorne um desenho com o Laço e toque no botão verde, ou crie um do zero.	Draw around a drawing with the Lasso and tap the green button, or make one from scratch.
+Novo	New
+Nova pasta	New folder
+Nome da pasta	Folder name
+Nome do symbol	Symbol name
+O desenho vai para a Biblioteca e continua aqui no lugar.	The drawing goes into the Library and stays here in place.
+Os frames vão para dentro do symbol, e a animação continua igual.	The frames go inside the symbol, and the animation stays the same.
+Guardar	Save
+Criar pasta	Create folder
+Animação de dentro	Inner animation
+Repetir	Loop
+Uma vez	Play once
+Parado	Still
+Clipe	Clip
+Mostrar o frame	Show frame
+Começar no frame	Start on frame
+{} de {n}	{} of {n}
+Tocar ao contrário	Play in reverse
+Parar no fim	Stop at the end
+Toca sempre, mesmo com o symbol de fora parado.	Always plays, even when the outer symbol is still.
+Soltar de {n}	Detach from {n}
+Prender em outro symbol	Attach to another symbol
+Soltar	Detach
+Prender	Attach
+Trocar symbol	Swap symbol
+Espelhar	Flip
+Separar em desenho	Break apart
+Este symbol tem um frame só. Toque em Editar para desenhar mais.	This symbol has only one frame. Tap Edit to draw more.
+Frame {} de {total}	Frame {} of {total}
+Avançar ao escolher	Advance when choosing
+O que você tocar vale deste frame até a próxima escolha.	What you tap applies from this frame until the next choice.
+Zerar	Reset
+Brilho	Brightness
+Tinta	Tint
+Saturação	Saturation
+Cor por canal	Color by channel
+Vermelho	Red
+Verde	Green
+Azul	Blue
+   somar	   add
+Sombra	Shadow
+Distância	Distance
+Só a sombra	Shadow only
+Desfoque	Blur
+Brilho em volta	Glow
+Copiar filtros	Copy filters
+Colar filtros	Paste filters
+Filtros copiados. Toque em outro symbol e em Colar filtros.	Filters copied. Tap another symbol and then Paste filters.
+Puxe os 4 cantos.	Drag the 4 corners.
+Puxe os pontos da grade.	Drag the grid points.
+Escolha um modo para puxar os cantos ou a grade.	Choose a mode to drag the corners or the grid.
+O que você mudar aqui muda no movimento inteiro	What you change here changes in the whole motion
+Desenhe e toque em Animar	Draw, then tap Animate
+Desenhe o symbol e toque em OK	Draw the symbol and tap OK
+Pronto! Ande na timeline e arraste o desenho	Done! Move along the timeline and drag the drawing
+Nada desenhado: a camada continua vazia	Nothing drawn: the layer stays empty
+O symbol estava vazio, então não foi criado.	The symbol was empty, so it wasn't created.
+Cena › … ›	Scene › … ›
+Cena ›	Scene ›
+Não há outro symbol neste instante para levar este.	There's no other symbol at this moment to carry this one.
+Toque num symbol com contorno roxo	Tap a symbol with a purple outline
+{outro} já está preso em {meu}: não dá para fechar a roda	{outro} is already attached to {meu}: that would make a loop
+{meu} preso em {outro}, daqui até você soltar	{meu} attached to {outro}, from here until you detach it
+Não deu para prender aqui	Couldn't attach here
+Solto: daqui em diante fica onde está	Detached: from here on it stays where it is
+# Biblioteca
+Qual symbol vai nesta camada?	Which symbol goes on this layer?
+Pasta {n}	Folder {n}
++ Novo	+ New
+Procurar	Search
+Sem uso	Unused
+1 escolhido	1 selected
+{n} escolhidos	{n} selected
+Nenhum	None
+Esta pasta está vazia. Toque num symbol fora dela e em Mover.	This folder is empty. Tap a symbol outside it and then Move.
+Todos os symbols estão nas pastas.	All symbols are in folders.
+Ainda não há symbols. Contorne um desenho com o Laço e toque no botão verde da direita.	No symbols yet. Draw around a drawing with the Lasso and tap the green button on the right.
+Nenhum symbol aqui.	No symbols here.
+{n} frames	{n} frames
+sem uso	unused
+usado 1 vez	used once
+usado {u} vezes	used {u} times
+Exportar spritesheet ({n})	Export spritesheet ({n})
+Usar nesta camada	Use on this layer
+Trocar por este	Swap for this one
+Colocar no frame	Place on frame
+Editar	Edit
++ Nova pasta	+ New folder
+Trazer de outro projeto	Bring from another project
+Apagar a pasta {nome}?	Delete folder {nome}?
+Os symbols dela não são apagados: voltam para fora da pasta.	Its symbols aren't deleted: they move out of the folder.
+Apagar a pasta	Delete folder
+Fora das pastas	Outside folders
+Mover {nome} para	Move {nome} to
+Apagar {nome}?	Delete {nome}?
+Ele não está em nenhum frame.	It isn't on any frame.
+Ele aparece em 1 frame. O que fazer com ele?	It appears on 1 frame. What should happen to it?
+Ele aparece em {n} frames. O que fazer com eles?	It appears on {n} frames. What should happen to them?
+Separar em desenho nos frames	Break apart on the frames
+Apagar dos frames também	Delete from the frames too
+Não há outro projeto neste celular.	There's no other project on this phone.
+{} frames · {} fps	{} frames · {} fps
+Esse projeto não tem symbols.	That project has no symbols.
+Não deu para abrir esse projeto: {e}	Couldn't open that project: {e}
+Já existe aqui	Already here
+{quais}: este projeto já tem symbol com esse nome. O que fazer?	{quais}: this project already has a symbol with that name. What should happen?
+Ficar com os dois	Keep both
+O que vem ganha outro nome.	The incoming one gets a new name.
+Manter o daqui	Keep this one
+Não traz o repetido.	Doesn't bring the duplicate.
+Trocar pelo que vem	Replace with incoming
+Muda em todos os frames que usam ele.	Changes on every frame that uses it.
+Desmarcar todos	Unmark all
+Marcar todos	Mark all
+Os symbols de dentro vêm junto. O outro projeto não muda.	The symbols inside come along. The other project doesn't change.
+Marque os que quer trazer	Mark the ones to bring
+Trazer {n}	Bring {n}
+1 symbol entrou na Biblioteca	1 symbol added to the Library
+Trocado em todos os frames	Replaced on every frame
+Nada novo: os daqui continuam	Nothing new: the ones here stay
+{n} symbols entraram na Biblioteca	{n} symbols added to the Library
+# Exportar spritesheet
+Exportar spritesheet	Export spritesheet
+Marque os symbols na Biblioteca.	Mark the symbols in the Library.
+{} × {} · {} desenhos para {n} frames	{} × {} · {} drawings for {n} frames
+Sparrow v2	Sparrow v2
+JSON	JSON
+Alinhar as poses	Align poses
+o personagem não pula ao trocar de animação	the character doesn't jump when the animation changes
+Para 24 fps	To 24 fps
+a velocidade do FNF; a imagem não aumenta	FNF's speed; the image doesn't get bigger
+No jogo, use "{curto}0" como prefixo. Sem o 0 no fim, ele mistura com "{comprido}".	In the game, use "{curto}0" as the prefix. Without the 0 at the end, it gets mixed up with "{comprido}".
+A imagem passa de 4096 de lado: celulares mais fracos podem não abrir. Tente 75% ou 50%.	The image is over 4096 on a side: weaker phones may not open it. Try 75% or 50%.
+Nome dos arquivos	File name
+{} o arquivo {nome}.{ext}	{} the file {nome}.{ext}
+Ver	Show
+Esconder	Hide
+Exportar {nome}.png + {nome}.{}	Export {nome}.png + {nome}.{}
+# Tweening
+Tweening {}	Tweening {}
+Tudo	All
+Posição	Position
+Camadas Tweening são do Modo Completo. Elas continuam tocando aqui.	Tweening layers belong to Pro mode. They keep playing here.
+Limite de {MAX_TWEENINGS} camadas Tweening	Limit of {MAX_TWEENINGS} Tweening layers
+Esta camada não pode virar Tweening	This layer can't become Tweening
+Pronto: os frames continuam tocando dentro do symbol. Ande na timeline e arraste.	Done: the frames keep playing inside the symbol. Move along the timeline and drag.
+Virou uma camada Tweening. Ande na timeline e arraste.	It's a Tweening layer now. Move along the timeline and drag.
+Pronto! Ande na timeline e arraste o symbol	Done! Move along the timeline and drag the symbol
+Pronto: 1 keyframe no frame {}. Agora ande na timeline e arraste o symbol.	Done: 1 keyframe on frame {}. Now move along the timeline and drag the symbol.
+Toque em quem vai levar {nome}	Tap what will carry {nome}
+o symbol	the symbol
+Desenhar	Draw
+Tween	Tween
+Veloc.	Easing
+Ele não aparece neste instante	It doesn't appear at this moment
+Vá para um trecho com tween (roxo)	Go to a part with a tween (purple)
+Depois do último keyframe nada se move. Crie outro mais para a frente.	Nothing moves after the last keyframe. Create another one further ahead.
+Sem tween: fica parado e pula no próximo keyframe	No tween: stays still and jumps to the next keyframe
+Tween ligado neste trecho	Tween on for this part
+A camada precisa de pelo menos um keyframe	The layer needs at least one keyframe
+Aqui não há symbol: toque em Desenhar ou Usar symbol	There's no symbol here: tap Draw or Use symbol
+Keyframe vazio: some daqui até o próximo keyframe	Blank keyframe: hidden from here to the next keyframe
+Aparece de novo a partir daqui	Shows again from here
+Caminho reto de novo	Straight path again
+Keyframe criado sozinho, porque você mexeu aqui	Keyframe created automatically because you changed something here
+Pose copiada: vá para outro instante e cole	Pose copied: go to another moment and paste
+Copiado: 1 keyframe. Escolha outro symbol e cole.	Copied: 1 keyframe. Choose another symbol and paste.
+Copiado: {n} keyframes com as velocidades. Escolha outro symbol e cole.	Copied: {n} keyframes with their easing. Choose another symbol and paste.
+Colado a partir daqui, saindo de onde este symbol estava	Pasted from here, starting where this symbol was
+{} até {}	{} to {}
+Parar	Stop
+Cada coisa tem a sua velocidade. Escolher uma aqui iguala todas.	Each property has its own easing. Choosing one here makes them all the same.
+Vale para tudo. Toque em Giro, por exemplo, para separar.	Applies to everything. Tap Rotation, for example, to set it apart.
+{} não muda neste trecho.	{} doesn't change in this part.
+Esta não tem bolinhas. Escolha Suave para puxar.	This one has no dots. Choose Smooth to drag.
+Só {}. Puxe as bolinhas; pode passar da linha.	{} only. Drag the dots; they can go past the line.
+Suavidade	Smoothness
+60 fps	60 fps
+56 fps	56 fps
+50 fps	50 fps
+48 fps	48 fps
+30 fps	30 fps
+28 fps	28 fps
+25 fps	25 fps
+24 fps	24 fps
+Mais lisa	Smoothest
+Mais leve	Lightest
+Keyframe vazio	Blank keyframe
+Aparecer daqui	Show from here
+Copiar movimento	Copy motion
+Colar movimento	Paste motion
+Frames	Frames
+Filtros	Filters
+Forma	Shape
+Editar por dentro	Edit inside
+Este symbol tem um frame só. Toque em Editar por dentro para desenhar mais.	This symbol has only one frame. Tap Edit inside to draw more.
+Keyframe no frame {}. O movimento se ajustou sozinho ao novo tempo.	Keyframe on frame {}. The motion adjusted itself to the new timing.
+ parado	 still
+ vazio	 blank
+ preso	 attached
+preso em {nome}	attached to {nome}
+
+# Gravador de áudio (pedido em 2026-12-22)
+Gravar com o microfone	Record with the microphone
+Escolher um arquivo	Choose a file
+Gravar	Record
+O ClipBook usa o microfone só enquanto o botão vermelho estiver ligado.	ClipBook only uses the microphone while the red button is on.
+Permitir	Allow
+Agora não	Not now
+Sem o microfone, o resto do app continua igual.	Without the microphone, the rest of the app works the same.
+O microfone está desligado para o ClipBook. Ligue nas configurações do app.	The microphone is turned off for ClipBook. Turn it on in the app settings.
+Abrir as configurações do app	Open app settings
+começa no frame {}	starts on frame {}
+Tocar a animação junto	Play the animation along
+Contagem 3, 2, 1	3, 2, 1 countdown
+Ouvir os outros áudios	Hear the other audio
+Sem fone, o microfone grava o som do celular e a voz fica com eco.	Without headphones, the microphone picks up the phone's sound and the voice gets an echo.
+Toque no botão vermelho para gravar	Tap the red button to record
+Gravando… toque para parar	Recording… tap to stop
+Muito alto: afaste um pouco o celular	Too loud: move the phone a little away
+Ouvir	Listen
+Gravar de novo	Record again
+Sincronia	Sync
+Usar	Use
+Jogar fora esta gravação?	Throw away this recording?
+Jogar fora	Throw away
+Gravação {}	Recording {}
+{nome} na timeline	{nome} is on the timeline
+Salvando a gravação…	Saving the recording…
+A gravação parou por causa da ligação. O que foi gravado ficou guardado.	The call stopped the recording. What was recorded is kept.
+A gravação parou porque você saiu do app. O que foi gravado ficou guardado.	The recording stopped because you left the app. What was recorded is kept.
+A gravação parou porque o fone saiu. O que foi gravado ficou guardado.	The recording stopped because the headphones were unplugged. What was recorded is kept.
+Chegou a 10 minutos, o limite de uma gravação.	Reached 10 minutes, the limit for one recording.
+Fone Bluetooth atrasa o som: para dublar, o fone com fio é melhor.	Bluetooth headphones delay the sound: for dubbing, wired headphones work better.
+Não deu para usar o microfone: {e}	Couldn't use the microphone: {e}
+Uma gravação que não terminou foi recuperada.	A recording that didn't finish was recovered.
+A animação acabou. O resto da fala só toca se você adicionar frames.	The animation ended. The rest of the speech only plays if you add frames.
+Não deu para salvar a gravação: {e}	Couldn't save the recording: {e}
+nenhuma entrada de áudio	no audio input
+formato de entrada {outro:?} não suportado	input format {outro:?} not supported

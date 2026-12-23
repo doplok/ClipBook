@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- A vibração curtinha ao pegar um frame na timeline -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- O gravador de áudio: só usado enquanto o botão vermelho está ligado -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/Tema.ClipBook"
+        android:hardwareAccelerated="true"
+        android:localeConfig="@xml/locales_config">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|touchscreen|density|uiMode|colorMode|fontScale|fontWeightAdjustment|layoutDirection|locale|grammaticalGender|mcc|mnc|assetsPaths"
+            android:windowSoftInputMode="adjustResize">
+
+            <!-- O app Rust só pode criar a janela de desenho uma vez por processo:
+                 por isso a Activity trata todas as mudanças de configuração sozinha
+                 (tema, fonte, girar, janela dividida...) em vez de ser recriada. -->
+            <!-- Nome da biblioteca Rust: libclipbook.so -->
+            <meta-data android:name="android.app.lib_name" android:value="clipbook" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Abrir arquivos .fc (FlipaClip) e .clipbook pelo gerenciador de arquivos / Drive -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.fc" />
+                <data android:pathPattern=".*\\..*\\.fc" />
+                <data android:pathPattern=".*\\.clipbook" />
+            </intent-filter>
+            <!-- "Compartilhar com ClipBook" -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/*" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Reinicia o processo principal quando preciso (ver MainActivity) -->
+        <activity
+            android:name=".ReinicioActivity"
+            android:process=":reinicio"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Compartilhar os vídeos/GIFs exportados -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="app.clipbook.arquivos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/caminhos_compartilhados" />
+        </provider>
+    </application>
+</manifest>
