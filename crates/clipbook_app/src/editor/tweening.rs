@@ -686,7 +686,7 @@ impl Editor {
                 ui.label(egui::RichText::new(t!("Velocidade")).strong().size(16.0));
                 ui.label(egui::RichText::new(tf!("{} até {}", no_frame(de), no_frame(ate))).size(13.0).color(TEXTO_FRACO));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let b = ui.add(cheio("OK"));
+                    let b = ui.add(cheio(t!("OK")));
                     lugares.push(("ok do cartão", b.rect.center()));
                     fechar = b.clicked();
                     let b = ui.button(if testando { t!("Parar") } else { t!("Testar") });
@@ -697,7 +697,8 @@ impl Editor {
             // as abas; o que não muda no trecho fica apagado
             let (r, _) = ui.allocate_exact_size(vec2(largura, 36.0), Sense::hover());
             ui.painter().rect_filled(r, 11, FUNDO);
-            let letras = [0.8, 1.16, 0.82, 1.28, 0.74];
+            // cada aba do tamanho da palavra, que muda com a língua
+            let letras = ABAS.map(|(nome, _)| ui.painter().layout_no_wrap(crate::idioma::tr(nome).into(), FontId::proportional(12.6), TEXTO).size().x + 24.0);
             let mut x = r.min.x;
             for (n, (nome, cor)) in ABAS.iter().enumerate() {
                 let l = r.width() * letras[n] / letras.iter().sum::<f32>();
@@ -709,7 +710,7 @@ impl Editor {
                 if n == aba {
                     p.rect_filled(q, 9, DESTAQUE);
                 }
-                let g = p.layout_no_wrap((*nome).into(), FontId::proportional(12.6), if n == aba { Color32::BLACK } else { TEXTO.gamma_multiply(forca) });
+                let g = p.layout_no_wrap(crate::idioma::tr(nome).into(), FontId::proportional(12.6), if n == aba { Color32::BLACK } else { TEXTO.gamma_multiply(forca) });
                 let x0 = q.center().x - (g.size().x + 11.0) / 2.0;
                 p.circle(pos2(x0 + 4.0, q.center().y), 4.0, cor.gamma_multiply(forca), if n == aba { Stroke::new(1.0, Color32::BLACK) } else { Stroke::NONE });
                 p.galley(pos2(x0 + 11.0, q.center().y - g.size().y / 2.0), g, TEXTO);
@@ -740,8 +741,8 @@ impl Editor {
             for y in [0.0, 1.0] {
                 p.extend(Shape::dashed_line(&[no(0.0, y), no(1.0, y)], Stroke::new(1.0, DESATIVADO), 3.0, 5.0));
             }
-            p.text(no(0.0, 1.0) + vec2(2.0, -4.0), Align2::LEFT_BOTTOM, "chegou", FontId::proportional(10.5), TEXTO_FRACO);
-            p.text(no(1.0, 0.0) + vec2(-2.0, 4.0), Align2::RIGHT_TOP, "tempo", FontId::proportional(10.5), TEXTO_FRACO);
+            p.text(no(0.0, 1.0) + vec2(2.0, -4.0), Align2::LEFT_BOTTOM, t!("chegou"), FontId::proportional(10.5), TEXTO_FRACO);
+            p.text(no(1.0, 0.0) + vec2(-2.0, 4.0), Align2::RIGHT_TOP, t!("tempo"), FontId::proportional(10.5), TEXTO_FRACO);
             if separadas {
                 for (n, parte) in Parte::TODAS.into_iter().enumerate().filter(|(n, parte)| muda[*n] && Some(*parte) != qual) {
                     p.add(risco(tw.parte(parte), q, 60, Stroke::new(2.0, ABAS[n + 1].1.gamma_multiply(if aba == 0 { 0.95 } else { 0.3 }))));
@@ -781,9 +782,12 @@ impl Editor {
             let frase = match qual {
                 None if separadas => t!("Cada coisa tem a sua velocidade. Escolher uma aqui iguala todas.").into(),
                 None => t!("Vale para tudo. Toque em Giro, por exemplo, para separar.").into(),
-                Some(_) if !muda[aba - 1] => tf!("{} não muda neste trecho.", ABAS[aba].0),
+                Some(_) if !muda[aba - 1] => tf!("{} não muda neste trecho.", crate::idioma::tr(ABAS[aba].0)),
                 Some(_) if curva.alcas().is_none() => t!("Esta não tem bolinhas. Escolha Suave para puxar.").into(),
-                Some(_) => tf!("Só {}. Puxe as bolinhas; pode passar da linha.", ABAS[aba].0.to_lowercase()),
+                Some(_) => {
+                    let nome = crate::idioma::tr(ABAS[aba].0);
+                    tf!("Só {}. Puxe as bolinhas; pode passar da linha.", if crate::idioma::ingles() { nome.to_string() } else { nome.to_lowercase() })
+                },
             };
             ui.add(egui::Label::new(egui::RichText::new(crate::idioma::tr(&frase)).size(12.6).color(TEXTO_FRACO)).selectable(false));
         });

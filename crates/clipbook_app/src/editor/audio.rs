@@ -70,7 +70,7 @@ impl Editor {
         if inicio != pedido {
             // não coube no triângulo: a timeline vai até onde ele ficou
             let f = (inicio * self.projeto.fps.max(1) as f64).round() as u32;
-            msg.push_str(&format!("\nAli já havia um áudio, então ele começa no frame {}.", f + 1));
+            msg.push_str(&tf!("\nAli já havia um áudio, então ele começa no frame {}.", f + 1));
             self.ir_para(f);
         }
         if inicio + duracao > fim_anim + 0.5 {

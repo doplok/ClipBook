@@ -126,7 +126,7 @@ impl Editor {
             }
             let ext = o.formato.extensao();
             let ver = self.simbolos.folha.ver_arquivo;
-            if botao_largo(ui, largura, &tf!("{} o arquivo {nome}.{ext}", if ver { "Esconder" } else { "Ver" }, nome = nome, ext = ext), false, false, true).clicked() {
+            if botao_largo(ui, largura, &tf!("{} o arquivo {nome}.{ext}", if ver { t!("Esconder") } else { t!("Ver") }, nome = nome, ext = ext), false, false, true).clicked() {
                 self.simbolos.folha.ver_arquivo = !ver;
             }
             if ver {
@@ -155,7 +155,7 @@ impl Editor {
             });
             self.aviso_pendente = Some(match feito {
                 Err(e) => tf!("Não foi possível exportar: {e}", e = e),
-                Ok(()) if self.teclado.chamar_java("salvarSpritesheet", &destino.to_string_lossy(), "") => "Salvando em Downloads/ClipBook…".into(),
+                Ok(()) if self.teclado.chamar_java("salvarSpritesheet", &destino.to_string_lossy(), "") => t!("Salvando em Downloads/ClipBook…").into(),
                 Ok(()) => tf!("Salvo em {}", destino.display()),
             });
             return true;

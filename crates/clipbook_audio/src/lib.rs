@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::Arc;
 
-use clipbook_nucleo::FaixaAudio;
+use clipbook_nucleo::{duas, FaixaAudio};
 use symphonia::core::errors::Error as ErroSym;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::TrackType;
@@ -33,6 +33,10 @@ impl Som {
     }
 }
 
+fn sem_audio() -> String {
+    duas!("o arquivo não tem áudio", "the file has no audio")
+}
+
 /// Decodifica m4a/aac, mp3, wav, ogg/vorbis ou flac.
 pub fn decodificar(bytes: &[u8], extensao: Option<&str>) -> Result<Som, String> {
     let mss = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
@@ -42,13 +46,13 @@ pub fn decodificar(bytes: &[u8], extensao: Option<&str>) -> Result<Som, String> 
     }
     let mut formato = symphonia::default::get_probe()
         .probe(&hint, mss, Default::default(), Default::default())
-        .map_err(|e| format!("formato de áudio não reconhecido ({e})"))?;
-    let faixa = formato.default_track(TrackType::Audio).ok_or("o arquivo não tem áudio")?;
+        .map_err(|e| duas!("formato de áudio não reconhecido ({e})", "audio format not recognized ({e})"))?;
+    let faixa = formato.default_track(TrackType::Audio).ok_or_else(sem_audio)?;
     let id = faixa.id;
-    let params = faixa.codec_params.as_ref().and_then(|c| c.audio()).ok_or("o arquivo não tem áudio")?.clone();
+    let params = faixa.codec_params.as_ref().and_then(|c| c.audio()).ok_or_else(sem_audio)?.clone();
     let mut decodificador = symphonia::default::get_codecs()
         .make_audio_decoder(&params, &Default::default())
-        .map_err(|e| format!("codec de áudio não suportado ({e})"))?;
+        .map_err(|e| duas!("codec de áudio não suportado ({e})", "audio codec not supported ({e})"))?;
 
     let mut som = Som::default();
     let mut tmp: Vec<f32> = Vec::new();
@@ -58,7 +62,7 @@ pub fn decodificar(bytes: &[u8], extensao: Option<&str>) -> Result<Som, String> 
             Ok(None) => break,
             Err(ErroSym::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
             Err(ErroSym::ResetRequired) => break,
-            Err(e) => return Err(format!("erro ao ler o áudio ({e})")),
+            Err(e) => return Err(duas!("erro ao ler o áudio ({e})", "error reading the audio ({e})")),
         };
         if pacote.track_id != id {
             continue;
@@ -77,11 +81,11 @@ pub fn decodificar(bytes: &[u8], extensao: Option<&str>) -> Result<Som, String> 
             }
             // Pacote corrompido: pula e continua.
             Err(ErroSym::DecodeError(_)) => continue,
-            Err(e) => return Err(format!("erro ao decodificar ({e})")),
+            Err(e) => return Err(duas!("erro ao decodificar ({e})", "error decoding ({e})")),
         }
     }
     if som.amostras.is_empty() || som.taxa == 0 {
-        return Err("o áudio está vazio".into());
+        return Err(duas!("o áudio está vazio", "the audio is empty"));
     }
     Ok(som)
 }

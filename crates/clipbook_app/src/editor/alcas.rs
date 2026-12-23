@@ -128,7 +128,7 @@ pub(super) struct LugarDasAlcas {
 
 /// "L 149%  A 65%" acima do dedo, enquanto a alça de tamanho está na mão.
 pub(super) fn medida(p: &egui::Painter, dedo: Pos2, e: P) {
-    let texto = format!("L {:.0}%   A {:.0}%", e[0] * 100.0, e[1] * 100.0);
+    let texto = tf!("L {:.0}%   A {:.0}%", e[0] * 100.0, e[1] * 100.0);
     let g = p.layout_no_wrap(texto, FontId::proportional(14.5), TEXTO);
     let tela = p.clip_rect();
     let tam = g.size() + vec2(20.0, 12.0);

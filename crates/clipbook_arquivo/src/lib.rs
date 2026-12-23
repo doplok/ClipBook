@@ -11,22 +11,40 @@ pub mod importador_fc_meta;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{Cursor, Read, Write};
+use std::fmt;
 use std::path::Path;
 
-use clipbook_nucleo::{Desenho, DesenhoId, Projeto, CANVAS_PARA_O_LADO, VERSAO_FORMATO};
+use clipbook_nucleo::{duas, Desenho, DesenhoId, Projeto, CANVAS_PARA_O_LADO, VERSAO_FORMATO};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Erro {
-    #[error("erro de disco: {0}")]
+    #[error(fmt = erro_de_disco)]
     Io(#[from] std::io::Error),
-    #[error("projeto.json inválido: {0}")]
+    #[error(fmt = erro_de_json)]
     Json(#[from] serde_json::Error),
-    #[error("ZIP inválido: {0}")]
+    #[error(fmt = erro_de_zip)]
     Zip(#[from] zip::result::ZipError),
-    #[error("PNG inválido: {0}")]
+    #[error(fmt = erro_de_png)]
     Png(String),
-    #[error("formato não suportado: {0}")]
+    #[error(fmt = erro_de_formato)]
     Formato(String),
+}
+
+// na língua do app
+fn erro_de_disco(e: &std::io::Error, f: &mut fmt::Formatter) -> fmt::Result {
+    f.write_str(&duas!("erro de disco: {e}", "storage error: {e}"))
+}
+fn erro_de_json(e: &serde_json::Error, f: &mut fmt::Formatter) -> fmt::Result {
+    f.write_str(&duas!("projeto.json inválido: {e}", "invalid project.json: {e}"))
+}
+fn erro_de_zip(e: &zip::result::ZipError, f: &mut fmt::Formatter) -> fmt::Result {
+    f.write_str(&duas!("ZIP inválido: {e}", "invalid ZIP: {e}"))
+}
+fn erro_de_png(e: &str, f: &mut fmt::Formatter) -> fmt::Result {
+    f.write_str(&duas!("PNG inválido: {e}", "invalid PNG: {e}"))
+}
+fn erro_de_formato(e: &str, f: &mut fmt::Formatter) -> fmt::Result {
+    f.write_str(&duas!("formato não suportado: {e}", "unsupported format: {e}"))
 }
 
 pub type Resultado<T> = Result<T, Erro>;
@@ -53,13 +71,13 @@ pub fn png_decodificar(bytes: &[u8]) -> Resultado<Desenho> {
     let mut dec = png::Decoder::new(Cursor::new(bytes));
     dec.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let mut r = dec.read_info().map_err(|e| Erro::Png(e.to_string()))?;
-    let mut buf = vec![0; r.output_buffer_size().ok_or_else(|| Erro::Png("tamanho".into()))?];
+    let mut buf = vec![0; r.output_buffer_size().ok_or_else(|| Erro::Png(duas!("tamanho", "size")))?];
     let info = r.next_frame(&mut buf).map_err(|e| Erro::Png(e.to_string()))?;
     buf.truncate(info.buffer_size());
     let px = match info.color_type {
         png::ColorType::Rgba => buf,
         png::ColorType::GrayscaleAlpha => buf.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
-        outro => return Err(Erro::Png(format!("cor {outro:?}"))),
+        outro => return Err(Erro::Png(duas!("cor {outro:?}", "color {outro:?}"))),
     };
     Ok(Desenho::de_px(info.width, info.height, &px))
 }
@@ -74,7 +92,7 @@ pub fn imagem_decodificar(bytes: &[u8]) -> Resultado<Desenho> {
     if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         let mut dec = jpeg_decoder::Decoder::new(Cursor::new(bytes));
         let px = dec.decode().map_err(|e| Erro::Formato(format!("JPG: {e}")))?;
-        let info = dec.info().ok_or_else(|| Erro::Formato("JPG sem cabeçalho".into()))?;
+        let info = dec.info().ok_or_else(|| Erro::Formato(duas!("JPG sem cabeçalho", "JPG without a header")))?;
         let px: Vec<u8> = match info.pixel_format {
             jpeg_decoder::PixelFormat::RGB24 => px.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
             jpeg_decoder::PixelFormat::L8 => px.iter().flat_map(|&g| [g, g, g, 255]).collect(),
@@ -225,16 +243,20 @@ fn montar(
     let mut p: Projeto = serde_json::from_slice(json)?;
     let mut avisos = Vec::new();
     if p.versao_formato > VERSAO_FORMATO {
-        avisos.push(format!("projeto salvo por uma versão mais nova do ClipBook (formato {})", p.versao_formato));
+        avisos.push(duas!("projeto salvo por uma versão mais nova do ClipBook (formato {})", "project saved by a newer version of ClipBook (format {})", p.versao_formato));
     }
     let perdidos = p.arrumar_simbolos();
     if perdidos > 0 {
-        avisos.push(format!("{perdidos} symbols não puderam ser abertos e saíram dos frames"));
+        avisos.push(if perdidos == 1 {
+            duas!("1 symbol não pôde ser aberto e saiu dos frames", "1 symbol couldn't be opened and was removed from the frames")
+        } else {
+            duas!("{perdidos} symbols não puderam ser abertos e saíram dos frames", "{perdidos} symbols couldn't be opened and were removed from the frames")
+        });
     }
     let tam = p.tamanho();
     if p.camera.as_mut().is_some_and(|c| !c.arrumar(tam)) {
         p.camera = None;
-        avisos.push("a câmera não pôde ser aberta".into());
+        avisos.push(duas!("a câmera não pôde ser aberta", "the camera couldn't be opened"));
     }
     for id in desenhos_em_uso(&p) {
         let mut d = p.desenho_vazio(); // desenho vazio não tem arquivo
@@ -245,8 +267,8 @@ fn montar(
             }
             match png_decodificar(&bytes) {
                 Ok(q) if (q.largura, q.altura) == (p.largura, p.altura) => d.colar_regiao(&lugar, &q.px()),
-                Ok(_) => avisos.push(format!("desenho {id} com tamanho errado foi trocado por um vazio")),
-                Err(e) => avisos.push(format!("desenho {id} ilegível ({e})")),
+                Ok(_) => avisos.push(duas!("desenho {id} com tamanho errado foi trocado por um vazio", "drawing {id} had the wrong size and was replaced with an empty one")),
+                Err(e) => avisos.push(duas!("desenho {id} ilegível ({e})", "drawing {id} is unreadable ({e})")),
             }
         }
         p.desenhos.insert(id, d);
@@ -254,14 +276,14 @@ fn montar(
     let nomes: Vec<String> = p.audios.iter().map(|a| a.arquivo.clone()).collect();
     for nome in nomes {
         if nome.contains('/') || nome.contains('\\') || nome.starts_with('.') {
-            avisos.push(format!("áudio com nome inválido ignorado ({nome})"));
+            avisos.push(duas!("áudio com nome inválido ignorado ({nome})", "audio with an invalid name ignored ({nome})"));
             continue;
         }
         match ler_audio(&nome) {
             Some(b) => {
                 p.arquivos_audio.insert(nome, std::sync::Arc::new(b));
             }
-            None => avisos.push(format!("arquivo de áudio {nome} não encontrado")),
+            None => avisos.push(duas!("arquivo de áudio {nome} não encontrado", "audio file {nome} not found")),
         }
     }
     p.audios.retain(|a| p.arquivos_audio.contains_key(&a.arquivo));
@@ -343,7 +365,7 @@ pub fn abrir_arquivo(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
     } else if nomes.iter().any(|n| n == "meta") {
         importador_fc_meta::importar(bytes)
     } else {
-        Err(Erro::Formato("não é um .clipbook nem um .fc".into()))
+        Err(Erro::Formato(duas!("não é um .clipbook nem um .fc", "not a .clipbook or .fc file")))
     }
 }
 

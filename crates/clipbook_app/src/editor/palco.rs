@@ -66,7 +66,7 @@ impl Editor {
         let tam = p.tamanho();
         let onde = |k: &clipbook_nucleo::Pose| d.camera(k, tam).caixa(tam);
         // por onde a câmera passa até o próximo desenho
-        let r = (0..=8).fold(onde(&self.pose_agora()), |r, k| r.uniao(&onde(&c.em(self.frame as f64 + k as f64 / 8.0))));
+        let r = (0..=8).fold(onde(&self.pose_agora()), |r, k| r.uniao(&onde(&c.no_ritmo(self.frame as f64 + k as f64 / 8.0, p.fps))));
         r.folga(8).cortar(&p.area())
     }
 

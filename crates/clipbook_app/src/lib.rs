@@ -62,6 +62,7 @@ impl ClipBookApp {
         let sistema = teclado.sistema();
         config.aplicar_movimento(sistema.as_ref());
         config.aplicar_idioma(sistema.as_ref());
+        teclado.avisar_lingua();
         let arm = Armazenamento::new(raiz);
         let galeria = Galeria::new(&arm);
         let roteiro = roteiro::Roteiro::do_ambiente();
@@ -319,6 +320,7 @@ impl eframe::App for ClipBookApp {
                 self.tela_config = false;
             }
             if std::mem::take(&mut self.config.mudou_idioma) {
+                self.teclado.avisar_lingua();
                 self.teclado.chamar_java("aplicarIdioma", self.config.etiqueta_idioma(), "");
             }
             if std::mem::take(&mut self.config.pediu_introducao) {
@@ -370,6 +372,9 @@ impl eframe::App for ClipBookApp {
             }
         }
         self.desenhar_aviso(&ctx);
+        if self.roteiro.is_some() {
+            roteiro::Roteiro::anotar_textos(&ctx);
+        }
     }
 
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {

@@ -218,10 +218,10 @@ public class MainActivity extends GameActivity {
                 envio.setType(mime);
                 envio.putExtra(Intent.EXTRA_STREAM, uri);
                 envio.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(Intent.createChooser(envio, "Compartilhar animação"));
+                startActivity(Intent.createChooser(envio, texto("Compartilhar animação", "Share animation")));
             } catch (Exception e) {
                 Log.e("ClipBook", "Não foi possível compartilhar", e);
-                Toast.makeText(this, "Não foi possível compartilhar", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, texto("Não foi possível compartilhar", "Couldn't share"), Toast.LENGTH_LONG).show();
             }
         });
     }
@@ -231,7 +231,7 @@ public class MainActivity extends GameActivity {
     public void salvarNaGaleria(String caminho, String mime) {
         runOnUiThread(() -> {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                Toast.makeText(this, "Neste Android, use Compartilhar → Salvar", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, texto("Neste Android, use Compartilhar → Salvar", "On this Android version, use Share → Save"), Toast.LENGTH_LONG).show();
                 return;
             }
             File origem = new File(caminho);
@@ -251,7 +251,7 @@ public class MainActivity extends GameActivity {
                     : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
             Uri destino = getContentResolver().insert(colecao, v);
             if (destino == null) {
-                Toast.makeText(this, "Não foi possível salvar na galeria", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, texto("Não foi possível salvar na galeria", "Couldn't save to the gallery"), Toast.LENGTH_LONG).show();
                 return;
             }
             try (InputStream in = new java.io.FileInputStream(origem);
@@ -263,13 +263,13 @@ public class MainActivity extends GameActivity {
             } catch (Exception e) {
                 Log.e("ClipBook", "Falha ao salvar na galeria", e);
                 getContentResolver().delete(destino, null, null);
-                Toast.makeText(this, "Não foi possível salvar na galeria", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, texto("Não foi possível salvar na galeria", "Couldn't save to the gallery"), Toast.LENGTH_LONG).show();
                 return;
             }
             v.clear();
             v.put(MediaStore.MediaColumns.IS_PENDING, 0);
             getContentResolver().update(destino, v, null, null);
-            Toast.makeText(this, "Salvo em " + (video ? "Filmes" : "Imagens") + "/ClipBook", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, video ? texto("Salvo em Filmes/ClipBook", "Saved to Movies/ClipBook") : texto("Salvo em Imagens/ClipBook", "Saved to Pictures/ClipBook"), Toast.LENGTH_LONG).show();
         });
     }
 
@@ -309,10 +309,10 @@ public class MainActivity extends GameActivity {
                 }
             } catch (Exception ex) {
                 Log.e("ClipBook", "Falha ao salvar a spritesheet", ex);
-                Toast.makeText(this, "Não foi possível salvar", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, texto("Não foi possível salvar", "Couldn't save"), Toast.LENGTH_LONG).show();
                 return;
             }
-            Toast.makeText(this, n + " arquivos salvos em Downloads/ClipBook", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, n + texto(" arquivos salvos em Downloads/ClipBook", " files saved to Downloads/ClipBook"), Toast.LENGTH_LONG).show();
         });
     }
 
@@ -426,6 +426,17 @@ public class MainActivity extends GameActivity {
         });
     }
 
+    /** A língua que está valendo dentro do app ("en" ou "pt"), para os avisos que o Android mostra. */
+    private static volatile boolean ingles = false;
+
+    public void definirLingua(String lingua, String nada) {
+        ingles = lingua.equals("en");
+    }
+
+    private static String texto(String portugues, String emIngles) {
+        return ingles ? emIngles : portugues;
+    }
+
     /** Imagens PNG: cada uma vai para Imagens/ClipBook/<nome do projeto>. */
     private void salvarImagensDoZip(File origem) {
         String pasta = origem.getName().replaceAll("\\.zip$", "");
@@ -456,10 +467,10 @@ public class MainActivity extends GameActivity {
             }
         } catch (Exception ex) {
             Log.e("ClipBook", "Falha ao salvar as imagens", ex);
-            Toast.makeText(this, "Não foi possível salvar na galeria", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, texto("Não foi possível salvar na galeria", "Couldn't save to the gallery"), Toast.LENGTH_LONG).show();
             return;
         }
-        Toast.makeText(this, n + " imagens salvas em Imagens/ClipBook/" + pasta, Toast.LENGTH_LONG).show();
+        Toast.makeText(this, n + (n == 1 ? texto(" imagem salva em Imagens/ClipBook/", " image saved to Pictures/ClipBook/") : texto(" imagens salvas em Imagens/ClipBook/", " images saved to Pictures/ClipBook/")) + pasta, Toast.LENGTH_LONG).show();
     }
 
     @Override

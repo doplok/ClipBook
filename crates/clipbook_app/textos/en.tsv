@@ -321,7 +321,6 @@ Testar	Test
 Lisa	Smooth
 Igual aos desenhos	Same as drawings
 Anda só quando o desenho muda. Use quando a câmera segue um personagem.	Moves only when the drawing changes. Use it when the camera follows a character.
-Anda bem liso, perto de 60 fps. Os desenhos continuam no fps do projeto.	Moves very smoothly, near 60 fps. The drawings stay at the project's fps.
 Para os lados	Sideways
 Para cima e para baixo	Up and down
 Zoom	Zoom
@@ -695,3 +694,65 @@ A animação acabou. O resto da fala só toca se você adicionar frames.	The ani
 Não deu para salvar a gravação: {e}	Couldn't save the recording: {e}
 nenhuma entrada de áudio	no audio input
 formato de entrada {outro:?} não suportado	input format {outro:?} not supported
+# 1.0.1: o Inbetween e o que tinha ficado de fora
+O frame inicial ou o final deste caminho não existe mais.	The start or end frame of this path no longer exists.
+O frame inicial e o final precisam ter desenho.	The start and end frames need a drawing.
+Mesmo symbol: giro, tamanho e formato entram juntos	Same symbol: rotation, size and shape are included
+Toque na linha para criar um ponto	Tap the line to add a point
+1 frame criado	1 frame created
+{n} frames criados	{n} frames created
+Para sair sem mudar nada, toque em Cancelar.	To leave without changes, tap Cancel.
+Escolha como continuar	Choose how to continue
+Toque no frame final	Tap the end frame
+Prévia	Preview
+Frame {} até {}	Frame {} to {}
+Editar caminho	Edit path
+Novo caminho	New path
+Usar o frame	Use frame
+Usar os {base} frames	Use {base} frames
+Criar frames	Create frames
++ Adicionar ponto	+ Add point
+Curvar	Curve
+Deixar reto	Straighten
+A e B são o mesmo desenho. Como symbol, o Inbetween capta também giro, tamanho e formato.	A and B are the same drawing. As a symbol, Inbetween also picks up rotation, size and shape.
+Já existe 1 desenho entre A e B. Trocar pelos frames do movimento?	There is already 1 drawing between A and B. Replace it with the motion frames?
+Já existem {n} desenhos entre A e B. Trocar pelos frames do movimento?	There are already {n} drawings between A and B. Replace them with the motion frames?
+Trocar	Replace
+Limite de {n} pontos no caminho.	The path can have up to {n} points.
+Arraste o ponto. As alças azuis mudam a curva.	Drag the point. The blue handles change the curve.
+Sua velocidade	Custom
+Inclinação	Skew
+Sempre reto	Keep upright
+Seguir a curva	Follow the curve
+Diminuir no caminho	Shrink along the path
+Girar a mais	Extra rotation
+O symbol aponta para onde o caminho vai. Se ele foi desenhado virado para outro lado, acerte aqui.	The symbol points where the path goes. If it was drawn facing another way, fix it here.
+Horário	CW
+Anti-horário	CCW
+Vai pelo lado mais curto.	Takes the shortest way.
+Voltas a mais	Extra turns
+Total de A até B: 0°	Total from A to B: 0°
+Total de A até B: {:.0}° no sentido horário	Total from A to B: {:.0}° clockwise
+Total de A até B: {:.0}° no anti-horário	Total from A to B: {:.0}° counterclockwise
+O que muda de A para B	What changes from A to B
+Inbetween	Inbetween
+tempo	time
+caminho	path
+chegou	end
+máscara	mask
+fica	stays
+Camada {nome}	Layer {nome}
+L {:.0}%   A {:.0}%	W {:.0}%   H {:.0}%
+\nAli já havia um áudio, então ele começa no frame {}.	\nThere was already audio there, so it starts on frame {}.
+Salvando em Downloads/ClipBook…	Saving to Downloads/ClipBook…
+Fps da câmera	Camera fps
+Projeto ({fps})	Project ({fps})
+Anda junto com os seus desenhos, no fps do projeto.	Moves together with your drawings, at the project's fps.
+Mais lisa que os desenhos. Eles continuam no fps do projeto.	Smoother than the drawings. They stay at the project's fps.
+A mais lisa. Se a câmera segue um personagem, ele pode tremer.	The smoothest. If the camera follows a character, the character may shake.
+A câmera está no fps do projeto: todo trecho já anda com os desenhos.	The camera is at the project's fps: every part already moves with the drawings.
+Câmera · {}	Camera · {}
+Passa	Overshoot
+Quica	Bounce
+camada	layer
+camadas	layers

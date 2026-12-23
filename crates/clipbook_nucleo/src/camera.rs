@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{andado, Retangulo};
+use crate::{andado, degrau, ritmo, Retangulo};
 
 type P = [f64; 2];
 
@@ -151,9 +151,39 @@ impl Chave {
     }
 }
 
+/// Quantas vezes por segundo a câmera anda. Os desenhos ficam sempre no fps do projeto.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FpsDaCamera {
+    /// Só quando os desenhos mudam.
+    Projeto,
+    Trinta,
+    /// Como era até a 1.0: é o que vale nos arquivos que não dizem nada.
+    #[default]
+    Sessenta,
+}
+
+impl FpsDaCamera {
+    /// O número de verdade num projeto de `fps` (a 24, "60" anda 48 vezes por segundo).
+    pub fn numero(self, fps: u16) -> u32 {
+        let (video, cada) = match self {
+            Self::Projeto => return fps.max(1) as u32,
+            Self::Trinta => ritmo(fps, 30),
+            Self::Sessenta => ritmo(fps, 60),
+        };
+        video / cada
+    }
+
+    fn padrao(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Camera {
     pub ligada: bool,
+    #[serde(default, skip_serializing_if = "FpsDaCamera::padrao")]
+    pub fps: FpsDaCamera,
     /// Em ordem, sempre com pelo menos um.
     pub chaves: Vec<Chave>,
     /// A imagem de fundo aparece só no canvas (senão ela se repete, espelhada).
@@ -162,8 +192,9 @@ pub struct Camera {
 }
 
 impl Camera {
+    /// Começa do tamanho do canvas e no fps do projeto.
     pub fn nova(largura: u32, altura: u32) -> Self {
-        Self { ligada: true, chaves: vec![Chave::nova(0u32, Pose::do_canvas(largura, altura))], fundo_so_no_canvas: false }
+        Self { ligada: true, fps: FpsDaCamera::Projeto, chaves: vec![Chave::nova(0u32, Pose::do_canvas(largura, altura))], fundo_so_no_canvas: false }
     }
 
     /// Último keyframe em `f` ou antes dele.
@@ -177,8 +208,17 @@ impl Camera {
     }
 
     /// Onde a câmera está no tempo `f`, em frames (pode ser entre dois). Antes do primeiro
-    /// keyframe e depois do último ela fica parada.
+    /// keyframe e depois do último ela fica parada. No fps do projeto, vale o começo do frame.
     pub fn em(&self, f: f64) -> Pose {
+        self.no_caminho(if self.fps == FpsDaCamera::Projeto { (f + 1e-6).floor() } else { f })
+    }
+
+    /// O que se vê no tempo `f` de um projeto de `fps`: a de 30 anda de degrau em degrau.
+    pub fn no_ritmo(&self, f: f64, fps: u16) -> Pose {
+        self.em(if self.fps == FpsDaCamera::Trinta { degrau(f, fps, 30) } else { f })
+    }
+
+    fn no_caminho(&self, f: f64) -> Pose {
         let Some(i) = self.antes_de(f) else { return self.chaves[0].pose };
         let a = &self.chaves[i];
         let Some(b) = self.chaves.get(i + 1) else { return a.pose };
@@ -201,7 +241,7 @@ impl Camera {
 
     /// Entre `de` e `ate` (frames), ela muda de lugar sem ser junto com um desenho?
     fn anda_entre(&self, de: f64, ate: f64) -> bool {
-        self.chaves.windows(2).any(|w| {
+        self.fps != FpsDaCamera::Projeto && self.chaves.windows(2).any(|w| {
             let (a, b) = (&w[0], &w[1]);
             let lisa = !a.junto && a.velocidade.is_some() && a.frame < ate && b.frame > de;
             // um corte, ou a chegada de um trecho junto com os desenhos, no meio de um frame
@@ -216,7 +256,7 @@ impl Camera {
         if let Some(i) = self.chave_em(frame) {
             return i;
         }
-        let pose = self.em(frame);
+        let pose = self.no_caminho(frame);
         let Some(i) = self.antes_de(frame) else {
             self.chaves.insert(0, Chave::nova(frame, pose));
             return 0;
@@ -352,7 +392,7 @@ mod testes {
         (a[0] - b[0]).hypot(a[1] - b[1])
     }
     fn chaves(v: Vec<(u32, Pose, Option<[f64; 4]>)>) -> Camera {
-        Camera { chaves: v.into_iter().map(|(f, p, v)| Chave { velocidade: v, ..Chave::nova(f, p) }).collect(), ..Camera::nova(1920, 1080) }
+        Camera { chaves: v.into_iter().map(|(f, p, v)| Chave { velocidade: v, ..Chave::nova(f, p) }).collect(), fps: FpsDaCamera::Sessenta, ..Camera::nova(1920, 1080) }
     }
     fn longe(a: &Pose, b: &Pose) -> f64 {
         (dist(a.c, b.c) / 1000.0).max((a.r - b.r).abs()).max((a.z / b.z - 1.0).abs())
@@ -503,10 +543,49 @@ mod testes {
     }
 
     #[test]
+    fn a_camera_anda_no_fps_dela() {
+        let a = Pose::do_canvas(1920, 1080);
+        let b = Pose { c: [2880.0, 540.0], ..a };
+        let mut k = chaves(vec![(0, a, Some(VEL_CONSTANTE)), (24, b, None)]);
+        // quantos lugares diferentes ela mostra em um segundo de um projeto de 12 fps
+        let lugares = |k: &Camera, fps: u16| {
+            let mut v: Vec<Pose> = (0..240).map(|i| k.no_ritmo(i as f64 / 240.0 * fps as f64, fps)).collect();
+            v.dedup();
+            v.len()
+        };
+        assert_eq!(Camera::nova(10, 10).fps, FpsDaCamera::Projeto);
+        for (fps, quantos) in [(FpsDaCamera::Projeto, 12), (FpsDaCamera::Trinta, 30), (FpsDaCamera::Sessenta, 60)] {
+            k.fps = fps;
+            assert_eq!(fps.numero(12), quantos);
+            assert_eq!(k.tem_lisa(40), fps != FpsDaCamera::Projeto);
+            assert!(longe(&k.no_ritmo(6.0, 12), &k.em(6.0)) < 1e-6, "no começo do frame, todas iguais");
+            if quantos < 60 {
+                assert_eq!(lugares(&k, 12), quantos as usize);
+            }
+        }
+        assert_eq!(k.no_ritmo(3.7, 12), k.em(3.7));
+        assert_eq!([8, 12, 18, 24].map(|f| (FpsDaCamera::Trinta.numero(f), FpsDaCamera::Sessenta.numero(f))), [(28, 56), (30, 60), (27, 54), (24, 48)]);
+        // um keyframe no meio de um frame vale a partir do seguinte, e criar outro não muda o caminho
+        k.fps = FpsDaCamera::Projeto;
+        let mut n = k.clone();
+        n.criar_chave(4.5);
+        n.fps = FpsDaCamera::Sessenta;
+        k.fps = FpsDaCamera::Sessenta;
+        assert!((0..96).all(|i| longe(&k.em(i as f64 / 4.0), &n.em(i as f64 / 4.0)) < 1e-5));
+        // o arquivo antigo não diz nada e continua liso; o novo guarda a escolha
+        let antigo = serde_json::to_string(&k).unwrap();
+        assert!(!antigo.contains("fps") && serde_json::from_str::<Camera>(&antigo).unwrap() == k);
+        for fps in [FpsDaCamera::Projeto, FpsDaCamera::Trinta] {
+            k.fps = fps;
+            assert_eq!(serde_json::from_str::<Camera>(&serde_json::to_string(&k).unwrap()).unwrap(), k);
+        }
+    }
+
+    #[test]
     fn keyframe_entre_dois_frames() {
         let a = Pose::do_canvas(1920, 1080);
         let b = Pose { c: [2880.0, 540.0], ..a };
-        let c = |v| Camera { chaves: vec![Chave { velocidade: v, ..Chave::nova(0u32, a) }, Chave::nova(4.37, b)], ..Camera::nova(1920, 1080) };
+        let c = |v| Camera { chaves: vec![Chave { velocidade: v, ..Chave::nova(0u32, a) }, Chave::nova(4.37, b)], fps: FpsDaCamera::Sessenta, ..Camera::nova(1920, 1080) };
         let k = c(None);
         assert_eq!((k.em(4.3699), k.em(4.37)), (a, b), "o corte cai no instante exato");
         assert!(k.lisa_em(4) && !k.lisa_em(3) && !k.lisa_em(5) && k.tem_lisa(5) && !k.tem_lisa(4));

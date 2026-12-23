@@ -289,7 +289,8 @@ impl Editor {
                     ui.label(egui::RichText::new(t!("Toque no nome: vai ou fica")).size(13.0).color(TEXTO_FRACO));
                     return;
                 }
-                if self.agulha_livre() {
+                // no fps do projeto a câmera só para no começo dos frames: não há o que ligar
+                if self.agulha_livre() && !self.camera_no_projeto() {
                     let r = botao_compacto(ui, Icone::Ima, true, self.cam.ima).on_hover_text(t!("Ímã: gruda no começo dos frames"));
                     self.linhas.lugares.botoes.insert("ímã", r.rect.center());
                     if r.clicked() {

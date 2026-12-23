@@ -308,7 +308,7 @@ impl Editor {
         self.inbetween = Inbetween::Nada;
         let cam = &self.projeto.camadas[self.camada];
         let (Some((a, b)), Some(m)) = (cam.pontas_do_movimento(id), cam.movimento(id).cloned()) else {
-            self.aviso_pendente = Some("O frame inicial ou o final deste caminho não existe mais.".into());
+            self.aviso_pendente = Some(t!("O frame inicial ou o final deste caminho não existe mais.").into());
             return;
         };
         // A ou B ganhou outra coisa depois: refazer como está perderia o giro sem avisar
@@ -321,7 +321,7 @@ impl Editor {
     fn abrir_caminho(&mut self, camada: usize, a: usize, b: usize, velho: Option<(Movimento, bool)>) {
         self.inbetween = Inbetween::Nada;
         let Some((pa, pb)) = self.projeto.pontas_do_caminho(camada, a, b) else {
-            self.aviso_pendente = Some("O frame inicial e o final precisam ter desenho.".into());
+            self.aviso_pendente = Some(t!("O frame inicial e o final precisam ter desenho.").into());
             return;
         };
         let id = match &velho {
@@ -368,7 +368,7 @@ impl Editor {
         }));
         self.ir_para(frame_a);
         self.aplicar_caminho();
-        let dica = if tem_par { "Mesmo symbol: giro, tamanho e formato entram juntos" } else { "Toque na linha para criar um ponto" };
+        let dica = if tem_par { t!("Mesmo symbol: giro, tamanho e formato entram juntos") } else { t!("Toque na linha para criar um ponto") };
         self.aviso_pendente = Some(dica.into());
     }
 
@@ -438,7 +438,7 @@ impl Editor {
             self.mudou_estrutura(self.agora);
         }
         self.ir_para(c.frame_a);
-        self.aviso_pendente = Some(if n == 1 { "1 frame criado".into() } else { format!("{n} frames criados") });
+        self.aviso_pendente = Some(if n == 1 { t!("1 frame criado").into() } else { tf!("{n} frames criados", n = n) });
     }
 
     /// Roda `f` com as camadas de antes do caminho (para salvar sem os frames ainda não aceitos).
@@ -459,7 +459,7 @@ impl Editor {
                 c.balao = None;
                 c.escolhido = None;
                 let Some(aj) = c.passos.pop() else {
-                    self.aviso_pendente = Some("Para sair sem mudar nada, toque em Cancelar.".into());
+                    self.aviso_pendente = Some(t!("Para sair sem mudar nada, toque em Cancelar.").into());
                     return true;
                 };
                 c.aj = aj;
@@ -677,23 +677,23 @@ impl Editor {
                 ui.painter().galley(r.center() - g.size() / 2.0, g, tinta);
                 resp
             };
-            if botao(ui, "Cancelar", PAINEL_CLARO, TEXTO).clicked() {
+            if botao(ui, t!("Cancelar"), PAINEL_CLARO, TEXTO).clicked() {
                 self.cancelar_inbetween();
             }
             if !caminho {
                 ui.add_space(10.0);
-                let dica = if matches!(self.inbetween, Inbetween::Oferecer(..)) { "Escolha como continuar" } else { "Toque no frame final" };
-                ui.label(egui::RichText::new(crate::idioma::tr(&dica)).size(15.0).color(TEXTO_FRACO));
+                let dica = if matches!(self.inbetween, Inbetween::Oferecer(..)) { t!("Escolha como continuar") } else { t!("Toque no frame final") };
+                ui.label(egui::RichText::new(dica).size(15.0).color(TEXTO_FRACO));
                 return;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                let pronto = botao(ui, "Pronto", DESTAQUE, Color32::BLACK);
+                let pronto = botao(ui, t!("Pronto"), DESTAQUE, Color32::BLACK);
                 self.linhas.lugares.pronto = pronto.rect.center();
                 if pronto.clicked() {
                     self.pronto_caminho(false);
                 }
-                let previa = botao(ui, if tocando { "Parar" } else { "Prévia" }, PAINEL_CLARO, TEXTO);
+                let previa = botao(ui, if tocando { t!("Parar") } else { t!("Prévia") }, PAINEL_CLARO, TEXTO);
                 if previa.clicked() && tocando {
                     self.parar_previa();
                 } else if previa.clicked() {
@@ -715,19 +715,21 @@ impl Editor {
     pub(super) fn controles_caminho(&mut self, ui: &mut Ui) {
         let Inbetween::Caminho(c) = &mut self.inbetween else { return };
         ui.add_space(6.0);
-        ui.label(egui::RichText::new(format!("Frame {} até {}", c.frame_a + 1, c.frame_b() + 1)).size(15.0));
+        ui.label(egui::RichText::new(tf!("Frame {} até {}", c.frame_a + 1, c.frame_b() + 1)).size(15.0));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            for (cartao, icone, nome, largura) in [(Cartao::Velocidade, Icone::Velocidade, "Velocidade", 122.0), (Cartao::Giro, Icone::Giro, "Giro", 76.0)] {
+            for (cartao, icone, nome) in [(Cartao::Velocidade, Icone::Velocidade, t!("Velocidade")), (Cartao::Giro, Icone::Giro, t!("Giro"))] {
                 if cartao == Cartao::Giro && c.par.is_none() && !c.iguais {
                     continue; // são coisas diferentes: só a posição
                 }
-                let (r, resp) = ui.allocate_exact_size(vec2(largura, 36.0), Sense::click());
+                // do tamanho da palavra, que muda com a língua
+                let g = ui.painter().layout_no_wrap(nome.to_string(), FontId::proportional(14.5), Color32::PLACEHOLDER);
+                let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 45.0, 36.0), Sense::click());
                 let ligado = c.cartao == Some(cartao);
                 let tinta = if ligado { Color32::BLACK } else { TEXTO };
                 ui.painter().rect_filled(r, 9, if ligado { DESTAQUE } else { PAINEL_CLARO });
                 icones::desenhar(ui.painter(), icones::area(r.left_center() + vec2(19.0, 0.0), 20.0), icone, tinta);
-                ui.painter().text(r.left_center() + vec2(35.0, 0.0), Align2::LEFT_CENTER, crate::idioma::tr(&nome), FontId::proportional(14.5), tinta);
+                ui.painter().galley(r.left_center() + vec2(35.0, -g.size().y / 2.0), g, tinta);
                 if cartao == Cartao::Velocidade {
                     self.linhas.lugares.velocidade = r.center();
                 } else {
@@ -767,10 +769,10 @@ impl Editor {
         let mut escolha = None;
         let r = moldura(ctx, "inbetween_pergunta", onde, Align2::CENTER_BOTTOM, |ui| {
             ui.horizontal(|ui| {
-                if ui.add(cheio("Editar caminho")).clicked() {
+                if ui.add(cheio(t!("Editar caminho"))).clicked() {
                     escolha = Some(true);
                 }
-                if ui.button("Novo caminho").clicked() {
+                if ui.button(t!("Novo caminho")).clicked() {
                     escolha = Some(false);
                 }
             });
@@ -792,18 +794,18 @@ impl Editor {
         self.linhas.lugares.canto = moldura(ctx, "inbetween_frames", onde, Align2::LEFT_BOTTOM, |ui| {
             ui.horizontal(|ui| {
                 let opcao = |ui: &mut Ui, texto: String, ligado: bool| {
-                    let t = egui::RichText::new(crate::idioma::tr(&texto)).color(if ligado { Color32::BLACK } else { TEXTO });
+                    let t = egui::RichText::new(texto).color(if ligado { Color32::BLACK } else { TEXTO });
                     ui.add(egui::Button::new(t).fill(if ligado { DESTAQUE } else { PAINEL_CLARO })).clicked()
                 };
-                if base > 0 && opcao(ui, if base == 1 { "Usar o frame".into() } else { format!("Usar os {base} frames") }, extra == 0) {
+                if base > 0 && opcao(ui, if base == 1 { t!("Usar o frame").into() } else { tf!("Usar os {base} frames", base = base) }, extra == 0) {
                     novo = 0;
                 }
-                if opcao(ui, if base == 0 { "Criar frames".into() } else { "Adicionar".into() }, extra > 0) && extra == 0 {
+                if opcao(ui, if base == 0 { t!("Criar frames").into() } else { t!("Adicionar").into() }, extra > 0) && extra == 0 {
                     novo = 3;
                 }
                 if extra > 0 {
                     ui.spacing_mut().item_spacing.x = 2.0;
-                    let passo = |ui: &mut Ui, texto: &str, pode: bool| ui.add_enabled(pode, egui::Button::new(egui::RichText::new(crate::idioma::tr(&texto)).size(17.0)).min_size(vec2(34.0, 0.0))).clicked();
+                    let passo = |ui: &mut Ui, texto: &str, pode: bool| ui.add_enabled(pode, egui::Button::new(egui::RichText::new(texto).size(17.0)).min_size(vec2(34.0, 0.0))).clicked();
                     if passo(ui, "−", extra > 1) {
                         novo = extra - 1;
                     }
@@ -835,7 +837,7 @@ impl Editor {
             None => return,
             Some(Balao::Novo(i, t, p)) => {
                 self.balao_em(ctx, *p, |ui| {
-                    if ui.add(cheio("+ Adicionar ponto")).clicked() {
+                    if ui.add(cheio(t!("+ Adicionar ponto"))).clicked() {
                         toque = Some(Toque::Adicionar(*i, *t));
                     }
                 })
@@ -844,10 +846,10 @@ impl Editor {
                 let q = c.aj.pontos[*i];
                 self.balao_em(ctx, q.p, |ui| {
                     ui.horizontal(|ui| {
-                        if ui.button(if q.reto() { "Curvar" } else { "Deixar reto" }).clicked() {
+                        if ui.button(if q.reto() { t!("Curvar") } else { t!("Deixar reto") }).clicked() {
                             toque = Some(Toque::Curva(*i));
                         }
-                        if ui.button("Apagar").clicked() {
+                        if ui.button(t!("Apagar")).clicked() {
                             toque = Some(Toque::Tirar(*i));
                         }
                     });
@@ -855,13 +857,13 @@ impl Editor {
             }
             Some(Balao::Symbol) => moldura(ctx, "inbetween_symbol", area.center(), Align2::CENTER_CENTER, |ui| {
                 ui.set_max_width(280.0);
-                ui.label("A e B são o mesmo desenho. Como symbol, o Inbetween capta também giro, tamanho e formato.");
+                ui.label(t!("A e B são o mesmo desenho. Como symbol, o Inbetween capta também giro, tamanho e formato."));
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Só a posição").clicked() {
+                    if ui.button(t!("Só a posição")).clicked() {
                         toque = Some(Toque::Voltar);
                     }
-                    let b = ui.add(cheio("Criar symbol"));
+                    let b = ui.add(cheio(t!("Criar symbol")));
                     self.linhas.lugares.botoes.insert("arrumar", b.rect.center());
                     if b.clicked() {
                         toque = Some(Toque::Symbol);
@@ -869,16 +871,20 @@ impl Editor {
                 });
             }),
             Some(Balao::Trocar(n)) => {
-                let texto = if *n == 1 { "Já existe 1 desenho".to_string() } else { format!("Já existem {n} desenhos") };
+                let texto = if *n == 1 {
+                    t!("Já existe 1 desenho entre A e B. Trocar pelos frames do movimento?").to_string()
+                } else {
+                    tf!("Já existem {n} desenhos entre A e B. Trocar pelos frames do movimento?", n = n)
+                };
                 moldura(ctx, "inbetween_trocar", area.center(), Align2::CENTER_CENTER, |ui| {
                     ui.set_max_width(270.0);
-                    ui.label(format!("{texto} entre A e B. Trocar pelos frames do movimento?"));
+                    ui.label(texto);
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Voltar").clicked() {
+                        if ui.button(t!("Voltar")).clicked() {
                             toque = Some(Toque::Voltar);
                         }
-                        if ui.add(cheio("Trocar")).clicked() {
+                        if ui.add(cheio(t!("Trocar"))).clicked() {
                             toque = Some(Toque::Trocar);
                         }
                     });
@@ -890,14 +896,14 @@ impl Editor {
         c.balao = None;
         match toque {
             Toque::Adicionar(..) if c.aj.pontos.len() >= MAX_PONTOS + 2 => {
-                self.aviso_pendente = Some(format!("Limite de {MAX_PONTOS} pontos no caminho."));
+                self.aviso_pendente = Some(tf!("Limite de {n} pontos no caminho.", n = MAX_PONTOS));
             }
             Toque::Adicionar(i, t) => {
                 c.escolhido = Some(i + 1);
                 self.ajustar(|a| {
                     adicionar_ponto(&mut a.pontos, i, t);
                 });
-                self.aviso_pendente = Some("Arraste o ponto. As alças azuis mudam a curva.".into());
+                self.aviso_pendente = Some(t!("Arraste o ponto. As alças azuis mudam a curva.").into());
             }
             Toque::Curva(i) => self.ajustar(|a| alternar_curva(&mut a.pontos, i)),
             Toque::Tirar(i) => {
@@ -934,9 +940,9 @@ impl Editor {
             let largura = (tela.width() - 48.0).min(344.0);
             ui.set_width(largura);
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Velocidade").strong().size(16.0));
+                ui.label(egui::RichText::new(t!("Velocidade")).strong().size(16.0));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let ok = ui.add(cheio("OK"));
+                    let ok = ui.add(cheio(t!("OK")));
                     self.linhas.lugares.ok = ok.rect.center();
                     fechar = ok.clicked();
                 });
@@ -987,12 +993,12 @@ impl Editor {
                             novo = Some((*v, false, true));
                         }
                     }
-                    if linha(ui, "Sua velocidade", None, c.aj.sua) {
+                    if linha(ui, t!("Sua velocidade"), None, c.aj.sua) {
                         novo = Some((c.aj.velocidade, true, true));
                     }
                 });
             });
-            let frase = PRONTAS.iter().find(|p| !c.aj.sua && p.1 == c.aj.velocidade).map_or("Puxe as bolinhas do gráfico para criar a sua.", |p| p.2);
+            let frase = PRONTAS.iter().find(|p| !c.aj.sua && p.1 == c.aj.velocidade).map_or(t!("Puxe as bolinhas do gráfico para criar a sua."), |p| p.2);
             ui.label(egui::RichText::new(crate::idioma::tr(&frase)).size(13.0).color(TEXTO_FRACO));
         });
         if fechar {
@@ -1026,23 +1032,23 @@ impl Editor {
         let (mut novo, mut fechar) = (giro, false);
         let difere = |x: f64, y: f64| (x - y).abs() > 1e-4;
         let mudou = [
-            ("Posição", difere(a.p[0], b.p[0]) || difere(a.p[1], b.p[1]) || c.aj.pontos.len() > 2),
-            ("Giro", seguir || giro.graus(a.rot, b.rot) != 0.0),
-            ("Tamanho", encolher || difere(a.sx, b.sx) || difere(a.sy, b.sy)),
-            ("Formato", a.formato != b.formato),
-            ("Inclinação", difere(a.inc, b.inc)),
-            ("Opacidade", difere(a.opacidade as f64, b.opacidade as f64)),
-            ("Cor", a.cor != b.cor),
-            ("Filtros", a.filtros != b.filtros),
+            (t!("Posição"), difere(a.p[0], b.p[0]) || difere(a.p[1], b.p[1]) || c.aj.pontos.len() > 2),
+            (t!("Giro"), seguir || giro.graus(a.rot, b.rot) != 0.0),
+            (t!("Tamanho"), encolher || difere(a.sx, b.sx) || difere(a.sy, b.sy)),
+            (crate::idioma::escolher("Formato", "Shape"), a.formato != b.formato),
+            (t!("Inclinação"), difere(a.inc, b.inc)),
+            (t!("Opacidade"), difere(a.opacidade as f64, b.opacidade as f64)),
+            (t!("Cor"), a.cor != b.cor),
+            (t!("Filtros"), a.filtros != b.filtros),
         ];
         let onde = pos2(tela.center().x, tela.max.y - 10.0);
         let r = moldura(ctx, "inbetween_giro", onde, Align2::CENTER_BOTTOM, |ui| {
             let largura = (tela.width() - 48.0).min(344.0);
             ui.set_width(largura);
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Giro").strong().size(16.0));
+                ui.label(egui::RichText::new(t!("Giro")).strong().size(16.0));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let ok = ui.add(cheio("OK"));
+                    let ok = ui.add(cheio(t!("OK")));
                     self.linhas.lugares.ok = ok.rect.center();
                     fechar = ok.clicked();
                 });
@@ -1052,12 +1058,12 @@ impl Editor {
                     novo_seguir = k == 1;
                 }
             });
-            super::menu::linha_alternar(ui, largura, "Diminuir no caminho", &mut novo_encolher);
+            super::menu::linha_alternar(ui, largura, t!("Diminuir no caminho"), &mut novo_encolher);
             if seguir {
-                if let Some(d) = menos_mais(ui, largura, "Girar a mais", &format!("{girar_mais:.0}°").replace('-', "−"), girar_mais > -180.0, girar_mais < 180.0) {
+                if let Some(d) = menos_mais(ui, largura, t!("Girar a mais"), &format!("{girar_mais:.0}°").replace('-', "−"), girar_mais > -180.0, girar_mais < 180.0) {
                     novo_mais = (girar_mais + d as f64 * 15.0).clamp(-180.0, 180.0);
                 }
-                ui.label(egui::RichText::new("O symbol aponta para onde o caminho vai. Se ele foi desenhado virado para outro lado, acerte aqui.").size(13.0).color(TEXTO_FRACO));
+                ui.label(egui::RichText::new(t!("O symbol aponta para onde o caminho vai. Se ele foi desenhado virado para outro lado, acerte aqui.")).size(13.0).color(TEXTO_FRACO));
                 etiquetas(ui, &mudou);
                 return;
             }
@@ -1071,13 +1077,18 @@ impl Editor {
                 }
             }
             if giro.lado == Lado::Automatico {
-                ui.label(egui::RichText::new("Vai pelo lado mais curto.").size(13.5).color(TEXTO_FRACO));
-            } else if let Some(d) = menos_mais(ui, largura, "Voltas a mais", &giro.voltas.to_string(), giro.voltas > 0, giro.voltas < MAX_VOLTAS) {
+                ui.label(egui::RichText::new(t!("Vai pelo lado mais curto.")).size(13.5).color(TEXTO_FRACO));
+            } else if let Some(d) = menos_mais(ui, largura, t!("Voltas a mais"), &giro.voltas.to_string(), giro.voltas > 0, giro.voltas < MAX_VOLTAS) {
                 novo.voltas = giro.voltas.saturating_add_signed(d);
             }
             let g = giro.graus(a.rot, b.rot);
-            let lado = if g > 0.0 { " no sentido horário" } else if g < 0.0 { " no anti-horário" } else { "" };
-            ui.label(format!("Total de A até B: {:.0}°{lado}", g.abs()));
+            ui.label(if g > 0.0 {
+                tf!("Total de A até B: {:.0}° no sentido horário", g)
+            } else if g < 0.0 {
+                tf!("Total de A até B: {:.0}° no anti-horário", -g)
+            } else {
+                t!("Total de A até B: 0°").into()
+            });
             etiquetas(ui, &mudou);
         });
         if fechar {
@@ -1093,7 +1104,7 @@ impl Editor {
     /// Botão do Inbetween na fileira da timeline.
     pub(super) fn botao_inbetween(&mut self, ui: &mut Ui) {
         let pode = self.celula_atual().is_some_and(|i| self.projeto.camadas[self.camada].celulas[i].tem_conteudo());
-        let r = botao_compacto(ui, Icone::Inbetween, pode, !matches!(self.inbetween, Inbetween::Nada)).on_hover_text("Inbetween");
+        let r = botao_compacto(ui, Icone::Inbetween, pode, !matches!(self.inbetween, Inbetween::Nada)).on_hover_text(t!("Inbetween"));
         self.linhas.lugares.inbetween = r.rect.center();
         if r.clicked() {
             self.tocar_inbetween();
@@ -1133,7 +1144,7 @@ impl Editor {
 
 /// Uma etiqueta por coisa que pode mudar de A para B: azul se muda.
 fn etiquetas(ui: &mut Ui, mudou: &[(&str, bool)]) {
-    ui.label(egui::RichText::new("O que muda de A para B").size(12.5).color(TEXTO_FRACO));
+    ui.label(egui::RichText::new(t!("O que muda de A para B")).size(12.5).color(TEXTO_FRACO));
     ui.spacing_mut().interact_size.y = 24.0; // senão as linhas das etiquetas ficam longe
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(5.0, 5.0);
@@ -1200,8 +1211,8 @@ pub(super) fn grafico_da_velocidade(ui: &mut Ui, tamanho: egui::Vec2, v: &Curva,
         p.line_segment([ponta, a], Stroke::new(2.0, AZUL_CLARO));
         p.circle(a, 7.0, Color32::WHITE, Stroke::new(2.8, AZUL_CLARO));
     }
-    p.text(q.right_bottom() + vec2(0.0, 7.0), Align2::RIGHT_CENTER, "tempo", FontId::proportional(10.0), TEXTO_FRACO);
-    p.text(q.left_top() + vec2(3.0, -6.0), Align2::LEFT_CENTER, "caminho", FontId::proportional(10.0), TEXTO_FRACO);
+    p.text(q.right_bottom() + vec2(0.0, 7.0), Align2::RIGHT_CENTER, t!("tempo"), FontId::proportional(10.0), TEXTO_FRACO);
+    p.text(q.left_top() + vec2(3.0, -6.0), Align2::LEFT_CENTER, t!("caminho"), FontId::proportional(10.0), TEXTO_FRACO);
     (novo, alcas[0])
 }
 

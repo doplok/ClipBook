@@ -161,7 +161,7 @@ impl Cena<'_> {
     /// A câmera que as camadas Longe e Presas na tela acompanham.
     pub(crate) fn pose_das_distancias(&self) -> Option<Pose> {
         let k = self.projeto.camera_das_distancias()?;
-        Some(self.camera.unwrap_or_else(|| k.em(self.instante)))
+        Some(self.camera.unwrap_or_else(|| if self.exato { k.em(self.instante) } else { k.no_ritmo(self.instante, self.projeto.fps) }))
     }
 
     /// Como a camada chega à cena: a mexida de agora, e a distância dela da câmera.

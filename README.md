@@ -26,7 +26,7 @@
 - Loops, and frames that last as long as you want
 - Inbetween: draw the path and the app creates the frames in between
 - Tweening layers at 30 or 60 fps, with a speed graph
-- Camera with position, zoom and rotation
+- Camera with position, zoom and rotation, at your project's fps, 30 or 60
 
 **Symbols**
 - Turn a drawing or an animation into a symbol and reuse it

@@ -4,7 +4,7 @@
 //! reduzido quando a vista está afastada. No play, a imagem é montada só quando o desenho muda; a
 //! câmera lisa apenas move a imagem pronta, quantas vezes a tela conseguir.
 
-use clipbook_nucleo::{aplicar, inv, Pose, Retangulo, MAX_REDUCAO};
+use clipbook_nucleo::{aplicar, inv, FpsDaCamera, Pose, Retangulo, MAX_REDUCAO};
 use clipbook_render::reducao;
 use eframe::egui::{self, pos2, vec2, Color32, Painter, Pos2, Rect, Shape, Stroke, TextureOptions, Vec2};
 
@@ -83,8 +83,16 @@ impl Editor {
     pub(super) fn pose_agora(&self) -> Pose {
         let Some(c) = self.projeto.camera_ligada().filter(|_| !self.dentro_de_simbolo()) else { return Pose::do_canvas(self.projeto.largura, self.projeto.altura) };
         // folheando, ela anda junto com o dedo; os trechos que pulam continuam pulando
-        let lisa = |t: &f64| c.antes_de(*t).is_some_and(|i| c.chaves[i].velocidade.is_some() && !c.chaves[i].junto);
-        c.em(self.folheando.filter(|_| !self.tocando).filter(lisa).unwrap_or_else(|| self.instante()))
+        let agora = self.instante();
+        // com ela na mão, o keyframe escolhido aparece mesmo que caia no meio de um frame
+        if let Some(i) = c.chave_em(agora).filter(|_| self.cam.escolhida && !self.tocando) {
+            return c.chaves[i].pose;
+        }
+        let lisa = |t: &f64| c.fps != FpsDaCamera::Projeto && c.antes_de(*t).is_some_and(|i| c.chaves[i].velocidade.is_some() && !c.chaves[i].junto);
+        if self.tocando {
+            return c.no_ritmo(agora, self.projeto.fps);
+        }
+        c.em(self.folheando.filter(lisa).unwrap_or(agora))
     }
 
     /// A tela mostra só o que a câmera vê?
@@ -167,7 +175,7 @@ impl Editor {
             let c = p.camera.as_ref().unwrap();
             // (a mesma parte o frame inteiro: senão ela seria montada de novo a cada passo)
             let passos = if self.tocando || self.linhas.em_movimento() { 0..9 } else { 0..0 };
-            passos.fold(self.pose_agora().caixa(p.tamanho()), |r, k| r.uniao(&c.em(self.frame as f64 + k as f64 / 8.0).caixa(p.tamanho()))).folga(2 << n)
+            passos.fold(self.pose_agora().caixa(p.tamanho()), |r, k| r.uniao(&c.no_ritmo(self.frame as f64 + k as f64 / 8.0, p.fps).caixa(p.tamanho()))).folga(2 << n)
         } else {
             let a = self.area_canvas;
             let q = [a.left_top(), a.right_top(), a.right_bottom(), a.left_bottom()].map(|q| v.cena(q));

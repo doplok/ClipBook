@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read};
 
-use clipbook_nucleo::{Camada, Celula, Desenho, DesenhoId, Fundo, ModoMistura, Projeto, COR_PAPEL, EXPOSICAO_MAX};
+use clipbook_nucleo::{duas, Camada, Celula, Desenho, DesenhoId, Fundo, ModoMistura, Projeto, COR_PAPEL, EXPOSICAO_MAX};
 use serde_json::Value;
 
 use crate::{Aviso, Erro, Resultado};
@@ -30,22 +30,22 @@ pub fn modo_do_fc(valor: i64) -> Option<ModoMistura> {
 }
 
 /// Nome legível dos outros modos do Skia, para o aviso.
-fn nome_skia(valor: i64) -> &'static str {
+fn nome_skia(valor: i64) -> String {
     match valor {
-        14 => "Tela (screen)",
-        16 => "Escurecer (darken)",
-        17 => "Clarear (lighten)",
-        18 => "Subexposição de cor (color dodge)",
-        19 => "Superexposição de cor (color burn)",
-        20 => "Luz forte (hard light)",
-        21 => "Luz suave (soft light)",
-        22 => "Diferença",
-        23 => "Exclusão",
-        25 => "Matiz",
-        26 => "Saturação",
-        27 => "Cor",
-        28 => "Luminosidade",
-        _ => "desconhecido",
+        14 => duas!("Tela (screen)", "Screen"),
+        16 => duas!("Escurecer (darken)", "Darken"),
+        17 => duas!("Clarear (lighten)", "Lighten"),
+        18 => duas!("Subexposição de cor (color dodge)", "Color Dodge"),
+        19 => duas!("Superexposição de cor (color burn)", "Color Burn"),
+        20 => duas!("Luz forte (hard light)", "Hard Light"),
+        21 => duas!("Luz suave (soft light)", "Soft Light"),
+        22 => duas!("Diferença", "Difference"),
+        23 => duas!("Exclusão", "Exclusion"),
+        25 => duas!("Matiz", "Hue"),
+        26 => duas!("Saturação", "Saturation"),
+        27 => duas!("Cor", "Color"),
+        28 => duas!("Luminosidade", "Luminosity"),
+        _ => duas!("desconhecido", "unknown"),
     }
 }
 
@@ -53,12 +53,12 @@ fn nome_skia(valor: i64) -> &'static str {
 /// Devolve o desenho já com alfa direto.
 pub fn ler_fci(b: &[u8], largura: u32, altura: u32) -> Resultado<Desenho> {
     if !b.starts_with(ASSINATURA_FCI) {
-        return Err(Erro::Formato("não é um FCI".into()));
+        return Err(Erro::Formato(duas!("não é um FCI", "not an FCI")));
     }
     let versao = b.get(8).copied().unwrap_or(0);
     let cabecalho = b.get(9..11).map(|s| u16::from_be_bytes([s[0], s[1]]) as usize).unwrap_or(0);
     if versao != 1 || cabecalho < 12 || cabecalho > b.len() {
-        return Err(Erro::Formato(format!("FCI versão {versao}, cabeçalho {cabecalho}")));
+        return Err(Erro::Formato(duas!("FCI versão {versao}, cabeçalho {cabecalho}", "FCI version {versao}, header {cabecalho}")));
     }
     let mut rgba = Vec::with_capacity((largura * altura * 4) as usize);
     ruzstd::decoding::StreamingDecoder::new(Cursor::new(&b[cabecalho..]))
@@ -66,7 +66,7 @@ pub fn ler_fci(b: &[u8], largura: u32, altura: u32) -> Resultado<Desenho> {
         .read_to_end(&mut rgba)?;
     let esperado = (largura * altura * 4) as usize;
     if rgba.len() != esperado {
-        return Err(Erro::Formato(format!("FCI com {} bytes, esperado {esperado} ({largura}×{altura})", rgba.len())));
+        return Err(Erro::Formato(duas!("FCI com {} bytes, esperado {esperado} ({largura}×{altura})", "FCI with {} bytes, expected {esperado} ({largura}×{altura})", rgba.len())));
     }
     // Despré-multiplica.
     for px in rgba.chunks_exact_mut(4) {
@@ -99,10 +99,11 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
     };
     let mut avisos: Vec<Aviso> = Vec::new();
 
-    let meta: Value = serde_json::from_slice(&ler("meta").ok_or_else(|| Erro::Formato("sem meta".into()))?)?;
+    let meta: Value = serde_json::from_slice(&ler("meta").ok_or_else(|| Erro::Formato(duas!("sem meta", "no meta")))?)?;
     if n(&meta, "format") != Some(1) || n(&meta, "version") != Some(7) {
-        avisos.push(format!(
+        avisos.push(duas!(
             "formato {:?} versão {:?} ainda não testado; tentando mesmo assim",
+            "format {:?} version {:?} not tested yet; trying anyway",
             n(&meta, "format"),
             n(&meta, "version")
         ));
@@ -112,7 +113,7 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
     let fps = n(&meta, "fps").unwrap_or(12).clamp(1, 60) as u16;
     let quadros = n(&meta, "frameCount").unwrap_or(1).clamp(1, 100_000) as u32;
     let nome = match s(&meta, "name") {
-        "" => "Importado do FlipaClip".to_string(),
+        "" => duas!("Importado do FlipaClip", "Imported from FlipaClip"),
         x => x.to_string(),
     };
     // `layersState` é uma string com JSON dentro (aceita também a lista direta).
@@ -132,7 +133,7 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
             p.fundo_antigo = Some(Fundo::Imagem { desenho: id });
         }
         Some(Err(e)) => {
-            avisos.push(format!("imagem de fundo ilegível ({e}); usada a cor de papel"));
+            avisos.push(duas!("imagem de fundo ilegível ({e}); usada a cor de papel", "unreadable background image ({e}); paper color used"));
             p.fundo_antigo = Some(Fundo::Cor { rgba: COR_PAPEL });
         }
         None => p.fundo_antigo = Some(Fundo::Cor { rgba: COR_PAPEL }),
@@ -149,15 +150,15 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
         let mut camada = Camada::nova(id, &nome_camada);
         let valor = n(c, "blendMode").unwrap_or(3);
         camada.modo = modo_do_fc(valor).unwrap_or_else(|| {
-            avisos.push(format!("camada \"{nome_camada}\": modo {} ({valor}) não existe no ClipBook; ficou Normal", nome_skia(valor)));
+            avisos.push(duas!("camada \"{nome_camada}\": modo {} ({valor}) não existe no ClipBook; ficou Normal", "layer \"{nome_camada}\": ClipBook has no {} mode ({valor}); set to Normal", nome_skia(valor)));
             ModoMistura::Normal
         });
         if n(c, "pixelatorSize").unwrap_or(1) > 1 {
-            avisos.push(format!("camada \"{nome_camada}\": efeito de pixelado ignorado"));
+            avisos.push(duas!("camada \"{nome_camada}\": efeito de pixelado ignorado", "layer \"{nome_camada}\": pixelated effect ignored"));
         }
         if let Some(obj) = c.as_object() {
             for chave in obj.keys().filter(|ch| !CAMPOS_CONHECIDOS.contains(&ch.as_str())) {
-                avisos.push(format!("camada \"{nome_camada}\": campo {chave} ignorado"));
+                avisos.push(duas!("camada \"{nome_camada}\": campo {chave} ignorado", "layer \"{nome_camada}\": field {chave} ignored"));
             }
         }
 
@@ -178,7 +179,7 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
                 Some(b) => match ler_fci(b, largura, altura) {
                     Ok(d) => Some(p.adicionar_desenho(d)),
                     Err(e) => {
-                        avisos.push(format!("camada \"{nome_camada}\", quadro {}: desenho ilegível ({e})", q + 1));
+                        avisos.push(duas!("camada \"{nome_camada}\", quadro {}: desenho ilegível ({e})", "layer \"{nome_camada}\", frame {}: unreadable drawing ({e})", q + 1));
                         None
                     }
                 },
@@ -206,7 +207,7 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
         .filter(|f| !usados.contains(f) && !f.ends_with('/'))
         .collect();
     if !sobras.is_empty() {
-        avisos.push(format!("{} arquivo(s) do .fc não reconhecido(s) e ignorado(s) (ex.: {})", sobras.len(), sobras[0]));
+        avisos.push(duas!("{} arquivo(s) do .fc não reconhecido(s) e ignorado(s) (ex.: {})", "{} file(s) in the .fc not recognized and ignored (e.g. {})", sobras.len(), sobras[0]));
     }
     avisos.dedup();
     Ok((p, avisos))

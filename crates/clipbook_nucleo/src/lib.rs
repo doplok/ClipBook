@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 
 pub use aparencia::{BrilhoEmVolta, Cor, Desfoque, Filtros, Sombra, MAX_DESFOQUE};
 pub use biblioteca::{Pasta, Repetido};
-pub use camera::{FOLGA_CHAVES, fps_liso, passo_do_giro, Camera, Chave, Pose, CANVAS_PARA_O_LADO, VEL_CONSTANTE, ZOOM_MAX, ZOOM_MIN};
+pub use camera::{FOLGA_CHAVES, fps_liso, passo_do_giro, Camera, Chave, FpsDaCamera, Pose, CANVAS_PARA_O_LADO, VEL_CONSTANTE, ZOOM_MAX, ZOOM_MIN};
 pub use desenho::{diferenca, misturar, misturar_modo, Desenho, ModoMistura, Retangulo, BLOCO, MAX_REDUCAO};
 pub use frames::{FramesCopiados, Instantaneo, Laco, NoLaco, Passo};
 pub use movimento::{

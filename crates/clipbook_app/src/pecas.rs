@@ -150,7 +150,7 @@ pub fn barra_de_acoes(ui: &mut Ui, id: Id, botoes: &[(&str, bool)], ok_cancelar:
         let ok = Rect::from_min_size(pos2(x0, y - alto / 2.0), vec2(54.0, alto));
         let r = ui.interact(ok, id.with("ok"), Sense::click());
         ui.painter().rect_filled(ok, 14, DESTAQUE.gamma_multiply(if r.is_pointer_button_down_on() { 0.85 } else { 1.0 }));
-        ui.painter().text(ok.center(), Align2::CENTER_CENTER, "OK", FontId::proportional(15.0), SOBRE_DESTAQUE);
+        ui.painter().text(ok.center(), Align2::CENTER_CENTER, t!("OK"), FontId::proportional(15.0), SOBRE_DESTAQUE);
         if r.clicked() {
             toque = Some(ToqueBarra::Ok);
         }
@@ -185,7 +185,7 @@ pub fn barra_de_acoes(ui: &mut Ui, id: Id, botoes: &[(&str, bool)], ok_cancelar:
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 5.0;
             for (i, (nome, ligado)) in botoes.iter().enumerate() {
-                let g = ui.painter().layout_no_wrap(nome.to_string(), FontId::proportional(14.0), TEXTO);
+                let g = ui.painter().layout_no_wrap(crate::idioma::tr(nome).to_string(), FontId::proportional(14.0), TEXTO);
                 let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 24.0, 44.0), Sense::click());
                 let fundo = if *ligado { DESTAQUE } else { PAINEL_CLARO };
                 ui.painter().rect_filled(r, 12, if resp.is_pointer_button_down_on() { fundo.gamma_multiply(0.85) } else { fundo });

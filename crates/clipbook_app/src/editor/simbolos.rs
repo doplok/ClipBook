@@ -1171,18 +1171,23 @@ pub(super) fn largo(ui: &mut Ui, b: egui::Button) -> egui::Response {
 
 /// Opções lado a lado. Devolve a tocada, se for outra.
 pub(super) fn segmento(ui: &mut Ui, largura: f32, nomes: &[&'static str], atual: usize) -> Option<usize> {
+    segmento_escrito(ui, largura, &nomes.iter().map(|n| (*n, crate::idioma::tr(n).to_string())).collect::<Vec<_>>(), atual)
+}
+
+/// O mesmo, com o texto já pronto: (nome do lugar, texto).
+pub(super) fn segmento_escrito(ui: &mut Ui, largura: f32, nomes: &[(&'static str, String)], atual: usize) -> Option<usize> {
     let mut tocou = None;
     let (r, _) = ui.allocate_exact_size(vec2(largura, 40.0), Sense::hover());
     ui.painter().rect_filled(r, 12, FUNDO);
     let l = largura / nomes.len() as f32;
-    for (k, nome) in nomes.iter().enumerate() {
+    for (k, (nome, texto)) in nomes.iter().enumerate() {
         let q = Rect::from_min_size(pos2(r.min.x + l * k as f32, r.min.y), vec2(l, 40.0)).shrink(3.0);
         let resp = ui.interact(q, ui.scope_id().with(("segmento", *nome)), Sense::click());
         super::menu::marcar_lugar(ui, nome, q.center());
         if k == atual {
             ui.painter().rect_filled(q, 10, DESTAQUE);
         }
-        ui.painter().text(q.center(), Align2::CENTER_CENTER, crate::idioma::tr(&nome), FontId::proportional(14.0), if k == atual { Color32::BLACK } else { TEXTO });
+        ui.painter().text(q.center(), Align2::CENTER_CENTER, texto, FontId::proportional(14.0), if k == atual { Color32::BLACK } else { TEXTO });
         if resp.clicked() && k != atual {
             tocou = Some(k);
         }

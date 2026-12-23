@@ -11,7 +11,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use clipbook_audio::{decodificar, mixar, reamostrar, Som};
-use clipbook_nucleo::{degrau, fps_liso, DesenhoId, Instancia, ModoSimbolo, Pose, Projeto};
+use clipbook_nucleo::{degrau, duas, fps_liso, DesenhoId, Instancia, ModoSimbolo, Pose, Projeto};
 use clipbook_render::{filmar, Cache, Cena};
 
 /// Recebe PCM estéreo intercalado (i16, [`TAXA_AUDIO`] Hz) e devolve os
@@ -32,7 +32,7 @@ pub enum Erro {
 impl std::fmt::Display for Erro {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Erro::Cancelado => write!(f, "cancelado"),
+            Erro::Cancelado => f.write_str(&duas!("cancelado", "canceled")),
             Erro::Outro(e) => write!(f, "{e}"),
         }
     }
@@ -124,7 +124,7 @@ pub fn trechos(p: &Projeto, fps: u32) -> Vec<Trecho> {
             if !igual {
                 (frame, instante) = (f, t);
             }
-            let pose = p.camera_ligada().map_or(canvas, |c| c.em(t));
+            let pose = p.camera_ligada().map_or(canvas, |c| if exato { c.em(t) } else { c.no_ritmo(t, p.fps) });
             match out.last_mut().filter(|t| t.pose == pose && igual) {
                 Some(t) => t.dura += 1,
                 None => out.push(Trecho { frame, instante, pose, dura: 1 }),
@@ -343,9 +343,9 @@ pub fn exportar_mp4(p: &Projeto, maximo: u32, aac: Option<CodificadorAac>, progr
         match aac {
             Some(cod) => match cod(&pcm) {
                 Ok(q) => quadros_aac = q,
-                Err(e) => aviso = Some(format!("o vídeo saiu sem som ({e})")),
+                Err(e) => aviso = Some(duas!("o vídeo saiu sem som ({e})", "the video came out without sound ({e})")),
             },
-            None => aviso = Some("o vídeo saiu sem som (não há codificador AAC neste aparelho)".into()),
+            None => aviso = Some(duas!("o vídeo saiu sem som (não há codificador AAC neste aparelho)", "the video came out without sound (this device has no AAC encoder)")),
         }
     }
 
@@ -403,7 +403,7 @@ pub fn exportar_mp4(p: &Projeto, maximo: u32, aac: Option<CodificadorAac>, progr
         amostras.push((corpo, dur, chave));
         Ok(())
     })?;
-    let (Some(sps), Some(pps)) = (sps, pps) else { return Err(Erro::Outro("o codificador de vídeo não gerou cabeçalhos".into())) };
+    let (Some(sps), Some(pps)) = (sps, pps) else { return Err(Erro::Outro(duas!("o codificador de vídeo não gerou cabeçalhos", "the video encoder produced no headers"))) };
 
     let cfg = mp4::Mp4Config {
         major_brand: "isom".parse()?,
@@ -481,14 +481,14 @@ pub fn aac_ffmpeg(pcm: &[i16]) -> Result<Vec<Vec<u8>>, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "ffmpeg não encontrado".to_string())?;
+        .map_err(|_| duas!("ffmpeg não encontrado", "ffmpeg not found"))?;
     let bytes: Vec<u8> = pcm.iter().flat_map(|v| v.to_le_bytes()).collect();
     let mut entrada = filho.stdin.take().unwrap();
     let escritor = std::thread::spawn(move || entrada.write_all(&bytes));
     let saida = filho.wait_with_output().map_err(|e| e.to_string())?;
     let _ = escritor.join();
     let q = quadros_adts(&saida.stdout);
-    if q.is_empty() { Err("ffmpeg não gerou áudio".into()) } else { Ok(q) }
+    if q.is_empty() { Err(duas!("ffmpeg não gerou áudio", "ffmpeg produced no audio")) } else { Ok(q) }
 }
 
 #[cfg(test)]
@@ -551,7 +551,7 @@ mod testes {
     /// 12 desenhos por segundo, a câmera a 60, e nada sai do tempo.
     #[test]
     fn camera_lisa_sai_a_60_e_os_desenhos_continuam_a_12() {
-        use clipbook_nucleo::{Camera, Celula};
+        use clipbook_nucleo::{Camera, Celula, FpsDaCamera};
         let mut p = projeto_teste();
         // cada frame, um quadrado num lugar: o desenho muda a cada frame
         p.camadas[0].celulas.clear();
@@ -561,7 +561,7 @@ mod testes {
             let id = p.adicionar_desenho(d);
             p.camadas[0].celulas.push(Celula::com(id, 1));
         }
-        let mut c = Camera::nova(64, 48);
+        let mut c = Camera { fps: FpsDaCamera::Sessenta, ..Camera::nova(64, 48) };
         let canvas = c.chaves[0].pose;
         c.por(4, Pose { c: [72.0, 24.0], ..canvas });
         p.camera = Some(c);
@@ -594,6 +594,21 @@ mod testes {
         p.camera.as_mut().unwrap().chaves[0].junto = true;
         assert_eq!((fps_do_video(&p, false), trechos(&p, 12).len()), (12, 6));
         p.camera.as_mut().unwrap().chaves[0].junto = false;
+        // a 30, cada lugar dura dois quadros; no fps do projeto, ela só muda com os desenhos
+        p.camera.as_mut().unwrap().fps = FpsDaCamera::Trinta;
+        assert_eq!((fps_do_video(&p, false), fps_do_video(&p, true)), (60, 24));
+        let lista = trechos(&p, 60);
+        assert_eq!(lista.iter().map(|t| t.dura).sum::<u32>(), 30);
+        let mut t = 0;
+        for x in &lista {
+            assert!((x.pose.c[0] - (32.0 + ((t / 2 * 2) as f64 * 2.0).min(40.0))).abs() < 1e-6, "{t}: {x:?}");
+            t += x.dura;
+        }
+        p.camera.as_mut().unwrap().fps = FpsDaCamera::Projeto;
+        assert_eq!((fps_do_video(&p, false), fps_do_video(&p, true), trechos(&p, 12).len()), (12, 12, 6));
+        // mesmo num vídeo a 60 (por causa de uma camada Tweening), ela espera o desenho
+        assert!(trechos(&p, 60).iter().all(|t| t.dura == 5));
+        p.camera.as_mut().unwrap().fps = FpsDaCamera::Sessenta;
         p.camera.as_mut().unwrap().ligada = false;
         assert_eq!((fps_do_video(&p, false), trechos(&p, 12).len()), (12, 6));
     }

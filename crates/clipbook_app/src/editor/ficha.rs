@@ -18,10 +18,10 @@ impl Editor {
     pub(super) fn aviso_da_camada(&self, c: usize) -> Option<String> {
         let cam = &self.projeto.camadas[c];
         if let Some(vai) = self.vai_junto(c) {
-            return Some(if vai { t!("vai junto") } else { "fica" }.into());
+            return Some(if vai { t!("vai junto") } else { t!("fica") }.into());
         }
         if cam.mascara.is_some() {
-            return Some("máscara".into());
+            return Some(t!("máscara").into());
         }
         match cam.distancia {
             Distancia::Longe(q) if self.camera_da_cena() => return Some(tf!("profundidade {:.0}%", q * 100.0)),
@@ -47,7 +47,7 @@ impl Editor {
         let (mut nova, mut usar, mut sair, mut alvo, mut fora, mut mais) = (distancia, None, false, None, None, false);
         let mut lugares: Vec<(&'static str, egui::Pos2)> = Vec::new();
         let fechar = folha(ctx, "ficha_da_camada", false, |ui, largura| {
-            let (_, x) = cabecalho(ui, largura, &if nome.starts_with("Camada") { nome.clone() } else { format!("Camada {nome}") }, false);
+            let (_, x) = cabecalho(ui, largura, &if ["Camada", "Layer"].iter().any(|c| nome.starts_with(c)) { nome.clone() } else { tf!("Camada {nome}", nome = nome) }, false);
             let botao = |ui: &mut Ui, texto: &str, l: f32, ligado: bool| ui.add(egui::Button::new(egui::RichText::new(crate::idioma::tr(&texto)).size(15.0).color(if ligado { Color32::BLACK } else { TEXTO })).min_size(vec2(l, 44.0)).corner_radius(12).fill(if ligado { DESTAQUE } else { PAINEL_CLARO }));
             if com_camera {
                 let atual = match distancia {

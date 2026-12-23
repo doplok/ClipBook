@@ -381,7 +381,7 @@ impl Editor {
                 }
                 self.camada = camada.min(self.projeto.camadas.len() - 1);
                 let frames = b - a + 1;
-                self.aviso_pendente = Some(tf!("Pronto: {frames} {} em {n} {}, e um Desfazer volta tudo", if frames == 1 { "frame" } else { "frames" }, if n == 1 { "camada" } else { "camadas" }, frames = frames, n = n));
+                self.aviso_pendente = Some(tf!("Pronto: {frames} {} em {n} {}, e um Desfazer volta tudo", if frames == 1 { "frame" } else { "frames" }, if n == 1 { t!("camada") } else { t!("camadas") }, frames = frames, n = n));
             }
             Ok(None) | Err(mpsc::TryRecvError::Disconnected) => {
                 self.mover.as_mut().unwrap().fazendo = None;

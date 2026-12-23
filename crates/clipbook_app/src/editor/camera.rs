@@ -3,12 +3,12 @@
 //! Com ela escolhida, o dedo mexe nela e não nos desenhos. Mexer num frame sem keyframe cria um.
 //! Um arrasto inteiro é um passo só do desfazer.
 
-use clipbook_nucleo::{andado, FOLGA_CHAVES, passo_do_giro, Camera, Mudanca, Pose, ZOOM_MAX, ZOOM_MIN};
+use clipbook_nucleo::{andado, degrau, FOLGA_CHAVES, passo_do_giro, Camera, FpsDaCamera, Mudanca, Pose, ZOOM_MAX, ZOOM_MIN};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Id, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui};
 
 use super::inbetween::{cheio, curva, grafico_da_velocidade, moldura, PRONTAS};
 use super::linhas::FRAME;
-use super::simbolos::{menos_mais, segmento};
+use super::simbolos::{menos_mais, segmento, segmento_escrito};
 use super::vista::Vista;
 use super::Editor;
 use crate::icones::{self, Icone};
@@ -104,10 +104,10 @@ fn gruda(r: f64) -> f64 {
     if (r - reto).abs() < 3.0 { reto } else { (r * 10.0).round() / 10.0 }
 }
 
-/// "frame 7", ou "frame 7,25" quando cai entre dois.
+/// "frame 7", ou "frame 7,25" quando cai entre dois ("7.25" em inglês).
 pub(super) fn no_frame(f: f64) -> String {
     let n = f + 1.0;
-    if (n - n.round()).abs() < 0.005 { format!("{n:.0}") } else { format!("{n:.2}").replace('.', ",") }
+    if (n - n.round()).abs() < 0.005 { format!("{n:.0}") } else if crate::idioma::ingles() { format!("{n:.2}") } else { format!("{n:.2}").replace('.', ",") }
 }
 
 fn zoom_ok(z: f64) -> f64 {
@@ -296,10 +296,19 @@ impl Editor {
         (self.tocando, self.recompor) = (false, true);
     }
 
+    /// A câmera escolhida anda no fps do projeto? Então ela só para no começo dos frames.
+    pub(super) fn camera_no_projeto(&self) -> bool {
+        self.cam.escolhida && self.projeto.camera.as_ref().is_some_and(|c| c.fps == FpsDaCamera::Projeto)
+    }
+
+    fn ima(&self) -> bool {
+        self.cam.ima || self.camera_no_projeto()
+    }
+
     /// Com o ímã ligado, um instante perto do começo de um frame vira ele.
     pub(super) fn com_ima(&self, t: f64) -> f64 {
-        if self.dentro_de_simbolo() {
-            return t.round().min(self.projeto.duracao() as f64 - 1.0); // por dentro, só frames inteiros
+        if self.dentro_de_simbolo() || self.camera_no_projeto() {
+            return t.round().min(self.projeto.duracao() as f64 - 1.0); // só frames inteiros
         }
         let perto = ((t - t.round()) * FRAME as f64).abs() < ALCANCE_DO_IMA as f64;
         if self.cam.ima && perto { t.round() } else { t }
@@ -475,6 +484,10 @@ impl Editor {
 
     /// A fileira das ferramentas, com a câmera escolhida.
     pub(super) fn barra_da_camera(&mut self, ui: &mut Ui) {
+        // no fps do projeto a agulha não para no meio de um frame (só em cima de um keyframe que já estava lá)
+        if !self.tocando && self.fracao != 0.0 && self.camera_no_projeto() && self.projeto.camera.as_ref().unwrap().chave_em(self.instante()).is_none() {
+            self.fracao = 0.0;
+        }
         let Some(c) = &self.projeto.camera else { return };
         let tem = c.chave_em(self.instante()).is_some();
         ui.horizontal_centered(|ui| {
@@ -565,6 +578,7 @@ impl Editor {
         };
         let c = self.projeto.camera.as_ref().unwrap();
         let (k, b) = (c.chaves[i].clone(), c.chaves[i + 1].frame);
+        let (junto_sempre, fps) = (c.fps == FpsDaCamera::Projeto, self.projeto.fps);
         let (mut nova, mut junto, mut fechar, mut testar) = (None, None, false, false);
         let mut puxada = None;
         let mut grafico = self.cam.grafico;
@@ -581,7 +595,11 @@ impl Editor {
             p.line_segment([pos2(x_de(0.0), r.center().y), pos2(x_de(1.0), r.center().y)], Stroke::new(3.0, DESATIVADO));
             let t = (self.agora % 1.9 / 1.4).min(1.0);
             let n = (b - k.frame).max(1.0);
-            let t = if k.junto { (t * n).floor() / n } else { t };
+            let t = match c.fps {
+                _ if junto_sempre || k.junto => (t * n).floor() / n,
+                FpsDaCamera::Trinta => degrau(t * n, fps, 30) / n,
+                _ => t,
+            };
             let x = k.velocidade.map_or(if t >= 1.0 { 1.0 } else { 0.0 }, |v| andado(&v, t));
             p.circle_filled(pos2(x_de(x), r.center().y), 9.0, CAMERA);
             ui.ctx().request_repaint();
@@ -623,10 +641,12 @@ impl Editor {
             let r = ui.add_sized(vec2(largura, 40.0), egui::Button::new(egui::RichText::new(t!("Testar este trecho")).size(15.0)).corner_radius(12).fill(PAINEL_CLARO));
             lugares.push((t!("Testar"), r.rect.center()));
             testar = r.clicked();
-            if k.velocidade.is_some() {
+            if k.velocidade.is_some() && junto_sempre {
+                ui.label(egui::RichText::new(t!("A câmera está no fps do projeto: todo trecho já anda com os desenhos.")).size(13.0).color(TEXTO_FRACO));
+            } else if k.velocidade.is_some() {
                 ui.push_id("ritmo", |ui| junto = segmento(ui, largura, &[t!("Lisa"), t!("Igual aos desenhos")], k.junto as usize));
-                let frase = if k.junto { t!("Anda só quando o desenho muda. Use quando a câmera segue um personagem.") } else { t!("Anda bem liso, perto de 60 fps. Os desenhos continuam no fps do projeto.") };
-                ui.label(egui::RichText::new(crate::idioma::tr(&frase)).size(13.0).color(TEXTO_FRACO));
+                let frase = if k.junto { t!("Anda só quando o desenho muda. Use quando a câmera segue um personagem.") } else { t!("Mais lisa que os desenhos. Eles continuam no fps do projeto.") };
+                ui.label(egui::RichText::new(frase).size(13.0).color(TEXTO_FRACO));
             }
         });
         self.linhas.lugares.botoes.extend(lugares);
@@ -663,13 +683,41 @@ impl Editor {
         let so_no_canvas = self.projeto.camera.as_ref().is_some_and(|c| c.fundo_so_no_canvas);
         let com_imagem = self.projeto.background().is_some_and(|b| self.projeto.camadas[b].celulas.iter().any(|c| c.desenho.is_some()));
         let tela = ctx.content_rect();
-        let (mut nova, mut fora, mut fundo, mut fim, mut fechar) = (None, None, None, None, false);
+        let (agora, fps) = (self.agora, self.projeto.fps);
+        let da_camera = self.projeto.camera.as_ref().map_or(FpsDaCamera::Projeto, |c| c.fps);
+        // num projeto de 24 fps, por exemplo, "30" seria igual ao projeto: não aparece
+        let opcoes: Vec<FpsDaCamera> = [FpsDaCamera::Projeto, FpsDaCamera::Trinta, FpsDaCamera::Sessenta].into_iter().filter(|&f| f == da_camera || f == FpsDaCamera::Projeto || f.numero(fps) != fps as u32).collect();
+        let (mut nova, mut fora, mut fundo, mut fim, mut fechar, mut novo_fps) = (None, None, None, None, false, None);
         let mut lugares = Vec::new();
         moldura(ctx, "camera_mais", pos2(tela.center().x, tela.max.y - 10.0), Align2::CENTER_BOTTOM, |ui| {
             let largura = (tela.width() - 48.0).min(344.0);
             ui.set_width(largura);
             fechar = cabeca(ui, t!("Câmera"), &mut lugares);
             ui.spacing_mut().item_spacing.y = 4.0;
+            if opcoes.len() > 1 {
+                ui.label(egui::RichText::new(t!("Fps da câmera")).size(13.0).color(TEXTO_FRACO));
+                let nomes: Vec<(&'static str, String)> = opcoes.iter().map(|f| match f {
+                    FpsDaCamera::Projeto => ("câmera no projeto", tf!("Projeto ({fps})", fps = fps)),
+                    FpsDaCamera::Trinta => ("câmera a 30", f.numero(fps).to_string()),
+                    FpsDaCamera::Sessenta => ("câmera a 60", f.numero(fps).to_string()),
+                }).collect();
+                let atual = opcoes.iter().position(|f| *f == da_camera).unwrap_or(0);
+                ui.push_id("fps", |ui| novo_fps = segmento_escrito(ui, largura, &nomes, atual).map(|k| opcoes[k]));
+                // ensaio: a bolinha vai e volta no passo escolhido
+                let (r, _) = ui.allocate_exact_size(vec2(largura, 26.0), Sense::hover());
+                let n = da_camera.numero(fps) as f64;
+                let t = ((agora * n).floor() / n % 2.4) / 1.2;
+                let x = r.min.x + 14.0 + (r.width() - 28.0) * (1.0 - (1.0 - t).abs()) as f32;
+                ui.painter().line_segment([pos2(r.min.x + 14.0, r.center().y), pos2(r.max.x - 14.0, r.center().y)], Stroke::new(3.0, DESATIVADO));
+                ui.painter().circle_filled(pos2(x, r.center().y), 8.0, CAMERA);
+                ui.ctx().request_repaint();
+                let frase = match da_camera {
+                    FpsDaCamera::Projeto => t!("Anda junto com os seus desenhos, no fps do projeto."),
+                    FpsDaCamera::Trinta => t!("Mais lisa que os desenhos. Eles continuam no fps do projeto."),
+                    FpsDaCamera::Sessenta => t!("A mais lisa. Se a câmera segue um personagem, ele pode tremer."),
+                };
+                ui.label(egui::RichText::new(frase).size(13.0).color(TEXTO_FRACO));
+            }
             let numero = |v: f64| format!("{:.0}", v).replace("-0", "0").replace('-', "−");
             if let Some(d) = menos_mais(ui, largura, t!("Para os lados"), &format!("{:.0}", pose.c[0] - tam[0] / 2.0), true, true) {
                 nova = Some(Pose { c: [pose.c[0] + d as f64 * 20.0, pose.c[1]], ..pose });
@@ -716,6 +764,9 @@ impl Editor {
         self.linhas.lugares.botoes.extend(lugares);
         if let Some(p) = nova {
             self.mudar_pose(p);
+        }
+        if let Some(f) = novo_fps {
+            self.mudar_camera(|c| c.fps = f);
         }
         if let Some(k) = fora {
             self.cam.fora_clara = k == 1;
@@ -846,7 +897,7 @@ impl Editor {
                 self.escolher_camera();
                 // com o ímã, o toque vale o frame inteiro
                 let t = ((p.x - x_de(0.0)) / FRAME) as f64;
-                self.ir_para_instante(if self.cam.ima { t.floor().min(total - 1.0) } else { t });
+                self.ir_para_instante(if self.ima() { t.floor().min(total - 1.0) } else { t });
             }
         }
     }
@@ -866,7 +917,7 @@ impl Editor {
             let vizinhos = [a.i.checked_sub(1), Some(a.i + 1)].map(|k| k.and_then(|k| c.chaves.get(k)).map(|k| k.frame));
             let ficou = c.mover_chave(a.i, t, FOLGA_CHAVES);
             // com o ímã, quem encosta no vizinho para no frame do lado dele, se houver lugar
-            if self.cam.ima && ficou != t {
+            if self.ima() && ficou != t {
                 let (lo, hi) = (vizinhos[0].map_or(0.0, |f| f.floor() + 1.0), vizinhos[1].map_or(f64::MAX, |f| f.ceil() - 1.0));
                 if lo <= hi {
                     c.mover_chave(a.i, t.clamp(lo, hi), FOLGA_CHAVES);
@@ -915,7 +966,7 @@ impl Editor {
                 None => {
                     p.extend(Shape::dashed_line(&[a, b], Stroke::new(2.0, st.color), 4.0, 5.0));
                 }
-                Some(_) if k[0].junto => {
+                Some(_) if k[0].junto || c.fps == FpsDaCamera::Projeto => {
                     p.line_segment([a, b], st);
                     for f in k[0].frame as u32 + 1..k[1].frame.ceil() as u32 {
                         p.circle_filled(pos2(x(f as f64), y), 3.0, st.color);
@@ -937,7 +988,7 @@ impl Editor {
 
     /// Cabeça da linha: tocar escolhe; tocar de novo abre as opções.
     pub(super) fn cabeca_da_camera(&mut self, ui: &mut Ui, p: &Painter, r: Rect, visivel: Rect) {
-        let Some(ligada) = self.projeto.camera.as_ref().map(|c| c.ligada) else { return };
+        let Some((ligada, fps)) = self.projeto.camera.as_ref().map(|c| (c.ligada, c.fps.numero(self.projeto.fps))) else { return };
         let escolhida = self.cam.escolhida;
         p.rect_filled(r, 9, if escolhida { CAMERA.gamma_multiply(0.28) } else { PAINEL_CLARO });
         if escolhida {
@@ -945,7 +996,7 @@ impl Editor {
         }
         let cor = if ligada { CAMERA } else { DESATIVADO };
         icones::desenhar(p, icones::area(r.center() - vec2(0.0, 7.0), 21.0), Icone::Camera, cor);
-        p.text(r.center() + vec2(0.0, 12.0), Align2::CENTER_CENTER, if ligada { t!("Câmera") } else { t!("desligada") }, FontId::proportional(11.0), if ligada { TEXTO } else { TEXTO_FRACO });
+        p.text(r.center() + vec2(0.0, 12.0), Align2::CENTER_CENTER, if ligada { tf!("Câmera · {}", fps) } else { t!("desligada").to_string() }, FontId::proportional(11.0), if ligada { TEXTO } else { TEXTO_FRACO });
         self.linhas.lugares.botoes.insert("cabeça da câmera", visivel.center());
         if ui.interact(visivel, Id::unique("cabeca_da_camera"), Sense::click()).clicked() {
             if escolhida {
@@ -963,7 +1014,7 @@ fn cabeca(ui: &mut Ui, titulo: &str, lugares: &mut Vec<(&'static str, Pos2)>) ->
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(crate::idioma::tr(&titulo)).strong().size(16.0));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let b = ui.add(cheio("OK"));
+            let b = ui.add(cheio(t!("OK")));
             lugares.push(("ok do cartão", b.rect.center()));
             ok = b.clicked();
         });
@@ -1046,6 +1097,39 @@ mod testes {
         ed.apagar_chave(6.0);
         ed.apagar_chave(0.0);
         assert_eq!(ed.projeto.camera.as_ref().unwrap().chaves.len(), 1);
+    }
+
+    #[test]
+    fn no_fps_do_projeto_ela_espera_o_desenho() {
+        let mut ed = editor("fps");
+        ed.criar_camera();
+        ed.ir_para(8);
+        ed.mudar_pose(pose(180.0, 50.0, 1.0, 0.0));
+        let x = |ed: &mut Editor, frame: u32, fracao: f64| {
+            (ed.frame, ed.fracao) = (frame, fracao);
+            ed.pose_agora().c[0]
+        };
+        // já nasce no fps do projeto: no play, nada anda no meio de um frame
+        ed.tocando = true;
+        assert_eq!([x(&mut ed, 3, 0.0), x(&mut ed, 3, 0.9), x(&mut ed, 4, 0.0)], [130.0, 130.0, 140.0]);
+        ed.tocando = false;
+        // a agulha para sempre no começo de um frame, mesmo com o ímã desligado
+        ed.cam.ima = false;
+        assert_eq!((ed.com_ima(3.4), ed.com_ima(3.6), ed.com_ima(99.0)), (3.0, 4.0, 11.0));
+        ed.mudar_camera(|c| c.fps = FpsDaCamera::Sessenta);
+        assert_eq!(ed.com_ima(3.4), 3.4);
+        ed.tocando = true;
+        assert!((x(&mut ed, 3, 0.5) - 135.0).abs() < 1e-6);
+        ed.tocando = false;
+        // um keyframe que ficou no meio de um frame continua dando para ver e mexer
+        x(&mut ed, 3, 0.5);
+        ed.mudar_pose(pose(20.0, 50.0, 1.0, 0.0));
+        ed.mudar_camera(|c| c.fps = FpsDaCamera::Projeto);
+        assert_eq!(x(&mut ed, 3, 0.5), 20.0);
+        for certo in [FpsDaCamera::Sessenta, FpsDaCamera::Sessenta, FpsDaCamera::Projeto] {
+            ed.desfazer(0.0);
+            assert_eq!(ed.projeto.camera.as_ref().unwrap().fps, certo);
+        }
     }
 
     #[test]

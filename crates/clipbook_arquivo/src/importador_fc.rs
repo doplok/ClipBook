@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
 
-use clipbook_nucleo::{Camada, Celula, Desenho, DesenhoId, Fundo, Projeto, COR_PAPEL};
+use clipbook_nucleo::{duas, Camada, Celula, Desenho, DesenhoId, Fundo, Projeto, COR_PAPEL};
 use serde_json::Value;
 
 use crate::{Aviso, Erro, Resultado};
@@ -33,22 +33,22 @@ pub struct Fcd {
 }
 
 fn u16be(b: &[u8], i: usize) -> Resultado<u16> {
-    b.get(i..i + 2).map(|s| u16::from_be_bytes([s[0], s[1]])).ok_or_else(|| Erro::Formato(".fcd truncado".into()))
+    b.get(i..i + 2).map(|s| u16::from_be_bytes([s[0], s[1]])).ok_or_else(|| Erro::Formato(duas!(".fcd truncado", ".fcd cut short")))
 }
 fn u32be(b: &[u8], i: usize) -> Resultado<usize> {
     b.get(i..i + 4)
         .map(|s| u32::from_be_bytes([s[0], s[1], s[2], s[3]]) as usize)
-        .ok_or_else(|| Erro::Formato(".fcd truncado".into()))
+        .ok_or_else(|| Erro::Formato(duas!(".fcd truncado", ".fcd cut short")))
 }
 
 /// Lê um arquivo `.fcd` (desenho em tiles RGBA comprimidos com zstd).
 pub fn ler_fcd(b: &[u8]) -> Resultado<Fcd> {
     if !b.starts_with(ASSINATURA_FCD) {
-        return Err(Erro::Formato("não é um .fcd".into()));
+        return Err(Erro::Formato(duas!("não é um .fcd", "not an .fcd file")));
     }
     let cabecalho = *b.get(0x0A).unwrap_or(&0) as usize;
     if b.get(0x08) != Some(&1) || cabecalho != 0x24 {
-        return Err(Erro::Formato(format!(".fcd versão {:?}, cabeçalho {cabecalho}", b.get(0x08))));
+        return Err(Erro::Formato(duas!(".fcd versão {:?}, cabeçalho {cabecalho}", ".fcd version {:?}, header {cabecalho}", b.get(0x08))));
     }
     let caixa = (u16be(b, 0x14)?, u16be(b, 0x16)?, u16be(b, 0x18)?, u16be(b, 0x1A)?);
     let prancheta = (u16be(b, 0x1C)?, u16be(b, 0x1E)?);
@@ -59,14 +59,14 @@ pub fn ler_fcd(b: &[u8]) -> Resultado<Fcd> {
             let e = 0x24 + k * 24;
             let (x0, y0, x1, y1) = (u16be(b, e)?, u16be(b, e + 2)?, u16be(b, e + 4)?, u16be(b, e + 6)?);
             let (ini, tam) = (u32be(b, e + 12)?, u32be(b, e + 16)?);
-            let dados = b.get(ini..ini + tam).ok_or_else(|| Erro::Formato("tile fora do arquivo".into()))?;
+            let dados = b.get(ini..ini + tam).ok_or_else(|| Erro::Formato(duas!("tile fora do arquivo", "tile outside the file")))?;
             let mut rgba = Vec::new();
             ruzstd::decoding::StreamingDecoder::new(Cursor::new(dados))
                 .map_err(|e| Erro::Formato(format!("zstd: {e}")))?
                 .read_to_end(&mut rgba)?;
             let esperado = (x1.saturating_sub(x0) as usize) * (y1.saturating_sub(y0) as usize) * 4;
             if rgba.len() != esperado {
-                return Err(Erro::Formato(format!("tile com {} bytes, esperado {esperado}", rgba.len())));
+                return Err(Erro::Formato(duas!("tile com {} bytes, esperado {esperado}", "tile with {} bytes, expected {esperado}", rgba.len())));
             }
             tiles.push(TileFcd { x0, y0, x1, y1, rgba_premult: rgba });
         }
@@ -170,14 +170,14 @@ impl Contexto {
             if pos > cursor {
                 out.push(Trecho { asset: None, dur: (pos - cursor) as u32 });
             } else if pos < cursor {
-                self.avisos.push("blocos sobrepostos numa camada; o de baixo foi encurtado".into());
+                self.avisos.push(duas!("blocos sobrepostos numa camada; o de baixo foi encurtado", "overlapping blocks in a layer; the lower one was shortened"));
             }
             cursor = cursor.max(pos) + dur as i64;
             if dur == 0 {
                 continue;
             }
             let Some(c) = self.conteudos.get(s(&it, "content_id")).cloned() else {
-                self.avisos.push("bloco sem conteúdo ignorado".into());
+                self.avisos.push(duas!("bloco sem conteúdo ignorado", "empty block ignored"));
                 out.push(Trecho { asset: None, dur });
                 continue;
             };
@@ -189,14 +189,14 @@ impl Contexto {
                 3 if profundidade < 4 => {
                     // Grupo/Loop: a timeline interna repete até preencher `dur`.
                     if n(&it, "loop_behavior") != 0 {
-                        self.avisos.push(format!("tipo de loop {} tratado como repetição simples", n(&it, "loop_behavior")));
+                        self.avisos.push(duas!("tipo de loop {} tratado como repetição simples", "loop type {} treated as a simple loop", n(&it, "loop_behavior")));
                     }
                     let interno = self.trechos_do_grupo(s(&c, "group_multi_track_id"), profundidade + 1);
                     let offset = n(&it, "frame_offset").max(0) as u32;
                     out.extend(repetir(&interno, dur, offset));
                 }
                 outro => {
-                    self.avisos.push(format!("conteúdo tipo {outro} numa camada de desenho ignorado"));
+                    self.avisos.push(duas!("conteúdo tipo {outro} numa camada de desenho ignorado", "content type {outro} on a drawing layer ignored"));
                     out.push(Trecho { asset: None, dur });
                 }
             }
@@ -209,7 +209,7 @@ impl Contexto {
             self.tracks.iter().filter(|t| s(t, "multi_track_id") == multi_id && n(t, "type") == 1).cloned().collect();
         tracks.sort_by(|a, b| f(a, "position_key").total_cmp(&f(b, "position_key")));
         if tracks.len() > 1 {
-            self.avisos.push("grupo com várias camadas: só a de cima foi importada".into());
+            self.avisos.push(duas!("grupo com várias camadas: só a de cima foi importada", "group with several layers: only the top one was imported"));
         }
         match tracks.last() {
             Some(t) => self.trechos_da_track(&s(t, "id").to_string(), profundidade),
@@ -252,8 +252,9 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
 
     if let Ok(m) = fc.json("manifest.json") {
         if s(&m, "format_type") != "fc2" || n(&m, "format_version") != 1 {
-            avisos.push(format!(
+            avisos.push(duas!(
                 "formato {} versão {} ainda não testado; tentando mesmo assim",
+                "format {} version {} not tested yet; trying anyway",
                 s(&m, "format_type"),
                 n(&m, "format_version")
             ));
@@ -264,12 +265,12 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
     let altura = n(&proj, "canvas_height").clamp(16, 8192) as u32;
     let fps = n(&proj, "fps").clamp(1, 60) as u16;
     let nome = match s(&proj, "name") {
-        "" => "Importado do FlipaClip".to_string(),
+        "" => duas!("Importado do FlipaClip", "Imported from FlipaClip"),
         x => x.to_string(),
     };
 
     let multis = lista(fc.json("data/multi_tracks.json")?);
-    let raiz = multis.iter().find(|m| b(m, "is_root")).map(|m| s(m, "id").to_string()).ok_or_else(|| Erro::Formato("sem timeline raiz".into()))?;
+    let raiz = multis.iter().find(|m| b(m, "is_root")).map(|m| s(m, "id").to_string()).ok_or_else(|| Erro::Formato(duas!("sem timeline raiz", "no root timeline")))?;
     let tracks = lista(fc.json("data/tracks.json")?);
     let itens = lista(fc.json("data/track_items.json")?);
     let conteudos: HashMap<String, Value> =
@@ -279,7 +280,7 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
     for extra in ["effects", "key_frames", "interpolators", "video_drawable_edits"] {
         if let Ok(v) = fc.json(&format!("data/{extra}.json")) {
             if v.as_array().is_some_and(|a| !a.is_empty()) {
-                avisos.push(format!("{extra} ainda não é suportado e foi ignorado"));
+                avisos.push(duas!("{extra} ainda não é suportado e foi ignorado", "{extra} is not supported yet and was ignored"));
             }
         }
     }
@@ -311,7 +312,7 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
                 Some(id)
             }
             Err(e) => {
-                avisos.push(format!("desenho {asset} não pôde ser lido: {e}"));
+                avisos.push(duas!("desenho {asset} não pôde ser lido: {e}", "drawing {asset} couldn't be read: {e}"));
                 None
             }
         }
@@ -328,7 +329,7 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
         let argb = n(&proj, "background_color") as u32;
         p.fundo_antigo = Some(Fundo::Cor { rgba: if argb == 0 { COR_PAPEL } else { [(argb >> 16) as u8, (argb >> 8) as u8, argb as u8, 255] } });
         if tipo_fundo != 0 {
-            avisos.push(format!("tipo de fundo {tipo_fundo} sem imagem: usada a cor de fundo"));
+            avisos.push(duas!("tipo de fundo {tipo_fundo} sem imagem: usada a cor de fundo", "background type {tipo_fundo} without an image: background color used"));
         }
     }
 
@@ -346,7 +347,7 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
                 camada.travada = b(&t, "locked");
                 for flag in ["alpha_lock_enabled", "clipping_mask_enabled", "guide"] {
                     if b(&t, flag) {
-                        avisos.push(format!("camada \"{}\": {flag} ignorado na versão 1.0", s(&t, "name")));
+                        avisos.push(duas!("camada \"{}\": {flag} ignorado na versão 1.0", "layer \"{}\": {flag} is not supported yet and was ignored", s(&t, "name")));
                     }
                 }
                 // Todos os frames, um por um (sem esticar): frames repetidos dividem o
@@ -373,12 +374,12 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
                 for it in itens {
                     let Some(c) = ctx.conteudos.get(s(&it, "content_id")).cloned() else { continue };
                     if n(&c, "content_type") != 1 {
-                        avisos.push(format!("conteúdo tipo {} numa faixa de áudio ignorado", n(&c, "content_type")));
+                        avisos.push(duas!("conteúdo tipo {} numa faixa de áudio ignorado", "content type {} on an audio track ignored", n(&c, "content_type")));
                         continue;
                     }
                     let nome = if s(&it, "name").is_empty() { s(&t, "name") } else { s(&it, "name") }.to_string();
                     let Some(caminho) = assets.get(s(&c, "audio_asset_id")).cloned() else {
-                        avisos.push(format!("áudio \"{nome}\" sem arquivo"));
+                        avisos.push(duas!("áudio \"{nome}\" sem arquivo", "audio \"{nome}\" has no file"));
                         continue;
                     };
                     match fc.arquivo(&caminho) {
@@ -392,11 +393,11 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
                             fa.duracao = if d > 0.0 { d } else { (total - fa.corte).max(0.0) };
                             fa.mudo = b(&t, "muted") || b(&it, "muted");
                         }
-                        Err(e) => avisos.push(format!("áudio \"{nome}\" ilegível ({e})")),
+                        Err(e) => avisos.push(duas!("áudio \"{nome}\" ilegível ({e})", "audio \"{nome}\" is unreadable ({e})")),
                     }
                 }
             }
-            outro => avisos.push(format!("faixa tipo {outro} ignorada")),
+            outro => avisos.push(duas!("faixa tipo {outro} ignorada", "track type {outro} ignored")),
         }
     }
     if p.camadas.is_empty() {
@@ -406,7 +407,7 @@ pub fn importar(bytes: &[u8]) -> Resultado<(Projeto, Vec<Aviso>)> {
         p.camadas.push(c);
     }
     if fora_total > 0 {
-        avisos.push("traços fora da área do canvas foram cortados".into());
+        avisos.push(duas!("traços fora da área do canvas foram cortados", "strokes outside the canvas were cut off"));
     }
     avisos.extend(ctx.avisos);
     avisos.dedup();

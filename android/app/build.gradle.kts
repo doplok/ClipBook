@@ -12,8 +12,8 @@ android {
         applicationId = "app.clipbook"
         minSdk = 26          // Android 8.0
         targetSdk = 37
-        versionCode = 18
-        versionName = "1.0.0"
+        versionCode = 19
+        versionName = "1.0.1"
         ndk {
             // Phones (arm64) and emulator (x86_64)
             abiFilters += listOf("arm64-v8a", "x86_64")

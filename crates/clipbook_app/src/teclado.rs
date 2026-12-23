@@ -111,6 +111,11 @@ impl Teclado {
         false
     }
 
+    /// Os avisos que o Android mostra ("Salvo em…") saem na língua que o app está usando.
+    pub fn avisar_lingua(&self) {
+        self.chamar_java("definirLingua", if crate::idioma::ingles() { "en" } else { "pt" }, "");
+    }
+
     /// Chama `MainActivity.<metodo>()`, que devolve um texto. No PC, `None`.
     pub fn texto_java(&self, metodo: &str) -> Option<String> {
         #[cfg(target_os = "android")]

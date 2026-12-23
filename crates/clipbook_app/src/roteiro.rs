@@ -720,13 +720,15 @@ impl Roteiro {
             app.config.layout = crate::configuracoes::Layout::Avancado;
             app.aviso = None;
             let ed = app.editor.as_mut().unwrap();
+            ed.usar_ferramenta(Ferramenta::Laco); // sem a gaveta do pincel por cima da timeline
             ed.ir_para(0);
             ed.escolher_camada_teste(0);
         }));
-        self.em(15, Passo::Toque("abrir a timeline", |l| reta(l.puxador, vec2(0.0, -110.0))));
-        let mut q = 80;
-        let passos: [(&'static str, Lugar, &'static str); 29] = [
-            ("mais", |l| vec![l.botoes["mais da timeline"]], "a1_mais"),
+        self.em(60, Passo::Toque("abrir a timeline", |l| reta(l.puxador, vec2(0.0, -230.0))));
+        self.em(125, Passo::Captura("a0_aberta"));
+        let mut q = 140;
+        let passos: [(&'static str, Lugar, &'static str); 32] = [
+            ("nova camada", |l| vec![l.botoes["nova camada"]], "a1_mais"),
             ("câmera", |l| vec![l.botoes["Câmera"]], "a2_criada"),
             ("puxar canto", |l| reta(l.botoes["camera canto"], vec2(-50.0, -28.0)), "a3_zoom"),
             ("puxar corpo", |l| reta(l.botoes["camera centro"], vec2(-40.0, 20.0)), ""),
@@ -738,6 +740,9 @@ impl Roteiro {
             ("suave", |l| vec![l.botoes["Suave"]], "a7_suave"),
             ("ok", |l| vec![l.botoes["ok do cartão"]], ""),
             ("mais opções", |l| vec![l.botoes["Mais"]], "a8_mais"),
+            ("a 30", |l| vec![l.botoes["câmera a 30"]], "a8b_trinta"),
+            ("a 60", |l| vec![l.botoes["câmera a 60"]], "a8c_sessenta"),
+            ("no projeto", |l| vec![l.botoes["câmera no projeto"]], ""),
             ("ok", |l| vec![l.botoes["ok do cartão"]], ""),
             ("visor", |l| vec![l.botoes["Visor"]], "b1_visor"),
             ("arrastar a cena", |l| reta(l.canvas.center(), vec2(60.0, 30.0)), "b2_cena"),
@@ -921,7 +926,6 @@ impl Roteiro {
                 ("camada 2 de novo", |l| b(l, "nome 2"), "b11_ficha"),
                 ("VOLTAR", |_| vec![], ""),
                 ("mais da timeline", |l| b(l, "mais da timeline"), ""),
-                ("nova", |l| b(l, "nova camada"), ""),
                 ("câmera", |l| b(l, "Câmera"), ""),
                 ("puxar canto", |l| linha(l.botoes["camera canto"], l.botoes["camera canto"] - vec2(60.0, 34.0)), ""),
                 ("camada 1", |l| b(l, "nome 1"), ""),
@@ -1105,12 +1109,16 @@ impl Roteiro {
                 ("pronto", |l| vec![l.pronto], "e08_pronto"),
                 ("frame 4", |l| vec![l.frame(0, 2)], "e09_frame"),
                 ("mais da timeline", |l| b(l, "mais da timeline"), ""),
+                ("nova", |l| b(l, "nova camada"), ""),
                 ("câmera", |l| b(l, "Câmera"), ""),
+                ("cabeça", |l| b(l, "cabeça da câmera"), "e09b_projeto"),
+                ("a 60", |l| b(l, "câmera a 60"), "e09c_sessenta"),
+                ("ok do cartão", |l| b(l, "ok do cartão"), ""),
                 ("puxar canto", |l| linha(l.botoes["camera canto"], l.botoes["camera canto"] - vec2(50.0, 28.0)), ""),
                 ("sem ímã", |l| b(l, "ímã"), ""),
-                ("folhear solto", |l| linha(l.frame(0, 3), l.frame(0, 3) - vec2(105.0, 0.0)), "e10_solto"),
+                ("folhear solto", |l| linha(l.frame(0, 1), l.frame(0, 1) - vec2(105.0, 0.0)), "e10_solto"),
                 ("puxar corpo", |l| linha(l.botoes["camera centro"], l.botoes["camera centro"] + vec2(40.0, 30.0)), "e11_keyframe"),
-                ("voltar", |l| linha(l.frame(0, 6) - vec2(0.0, 50.0), l.frame(0, 6) + vec2(120.0, -50.0)), ""),
+                ("voltar", |l| linha(l.frame(0, 2), l.frame(0, 2) + vec2(70.0, 0.0)), ""),
                 ("velocidade", |l| b(l, "Velocidade"), ""),
                 ("sua", |l| b(l, "Sua"), "e12_sua"),
                 ("puxar o gráfico", |l| linha(l.botoes["gráfico"], l.botoes["gráfico"] + vec2(60.0, 35.0)), "e13_grafico"),
@@ -1336,6 +1344,28 @@ impl Roteiro {
                 eprintln!("captura: {}", caminho.display());
             }
         })));
+    }
+
+    /// `CLIPBOOK_TEXTOS=arquivo`: anota tudo o que aparece escrito na tela, uma vez cada.
+    pub fn anotar_textos(ctx: &egui::Context) {
+        fn textos(s: &egui::Shape, v: &mut std::collections::BTreeSet<String>) {
+            match s {
+                egui::Shape::Text(t) => {
+                    v.insert(t.galley.text().replace('\n', "\\n"));
+                }
+                egui::Shape::Vec(s) => s.iter().for_each(|s| textos(s, v)),
+                _ => {}
+            }
+        }
+        static VISTOS: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+        let Some(arquivo) = std::env::var_os("CLIPBOOK_TEXTOS") else { return };
+        let camadas: Vec<_> = ctx.memory(|m| m.layer_ids().collect());
+        let mut v = VISTOS.lock().unwrap();
+        let antes = v.len();
+        ctx.graphics(|g| camadas.iter().filter_map(|c| g.get(*c)).for_each(|l| l.all_entries().for_each(|s| textos(&s.shape, &mut v))));
+        if v.len() > antes {
+            let _ = std::fs::write(arquivo, v.iter().cloned().collect::<Vec<_>>().join("\n"));
+        }
     }
 
     pub fn passo(&mut self, app: &mut ClipBookApp, ctx: &egui::Context) {
