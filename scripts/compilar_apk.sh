@@ -27,6 +27,11 @@ command -v cargo-ndk >/dev/null || { echo "install cargo-ndk: cargo install carg
 FLAG=""
 [ "$PERFIL" = release ] && FLAG="--release"
 
+# Keep local folder names out of the APK (the last matching prefix wins)
+RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/home --remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/rustup"
+RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$PWD=/clipbook"
+export RUSTFLAGS
+
 echo "==> Building libclipbook.so (arm64-v8a, x86_64)"
 # --link-libcxx-shared: openh264 (video) is C++ and needs libc++_shared.so in the APK
 cargo ndk -t arm64-v8a -t x86_64 -P 26 --link-libcxx-shared -o "$JNI" build -p clipbook_app --lib $FLAG
