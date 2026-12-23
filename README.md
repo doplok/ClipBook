@@ -80,6 +80,8 @@ Build the APK (requires the Android SDK, NDK, JDK 17 and cargo-ndk):
 scripts/compilar_apk.sh release
 ```
 
+> **Note:** building from a fresh clone has not been fully tested yet. If something is missing or fails, please open an [Issue](../../issues).
+
 ## Disclaimer
 
 ClipBook is an independent project. It is not affiliated with FlipaClip or Adobe.
