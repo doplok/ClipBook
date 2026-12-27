@@ -72,7 +72,7 @@ impl Ponto {
 pub(crate) struct Dinamica {
     cfg: PressaoDedo,
     /// dp por pixel do canvas (o zoom não muda o resultado)
-    dp: f32,
+    pub dp: f32,
     v: f32,
     t: f32,
     movido: f32,

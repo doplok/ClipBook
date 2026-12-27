@@ -294,7 +294,7 @@ impl Editor {
                     novo_frame = true;
                 } else if self.tween_escolhida() {
                     let desloc = self.tira.desliza.desloc;
-                    self.tocar_na_faixa(self.camada, p, &|f| na_tela(f * (MINI_LARGURA + ESPACO), desloc));
+                    self.tocar_na_faixa(self.camada, p, &|f| na_tela(f * (MINI_LARGURA + ESPACO), desloc), false);
                     self.tira.desliza.vel = 0.0;
                     self.tira.desliza.alvo = Some(self.lugar_na_tira(&blocos));
                 } else if x >= -ESPACO && x <= fim_conteudo + ESPACO {
@@ -349,7 +349,7 @@ impl Editor {
             let x_de = |f: f32| na_tela(f * passo, desloc);
             let aqui = Rect::from_min_max(pos2(x_de(f), linha.min.y + 1.0), pos2(x_de(f + 1.0), linha.max.y - 1.0));
             p.rect_filled(aqui, 6, DESTAQUE.gamma_multiply(0.35));
-            self.desenhar_faixa(&p, linha, camada, &x_de);
+            self.desenhar_faixa(&p, linha, camada, &x_de, false);
             for k in 1..self.projeto.duracao() {
                 let x = x_de(k as f32);
                 if (area.min.x..area.max.x).contains(&x) {

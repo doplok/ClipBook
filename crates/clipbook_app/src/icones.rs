@@ -66,6 +66,12 @@ pub enum Icone {
     Lixo,
     Microfone,
     Arquivo,
+    Lapis,
+    Airbrush,
+    Texturizado,
+    Ajustes,
+    /// Trava de eixo: anda só para os lados, ou só para cima e para baixo.
+    Eixo,
 }
 
 /// Desenha o ícone centrado em `r`, com traço `cor`.
@@ -276,6 +282,41 @@ pub fn desenhar(p: &Painter, r: Rect, icone: Icone, cor: Color32) {
                 cor,
                 Stroke::NONE,
             ));
+        }
+        Icone::Lapis => {
+            p.add(Shape::closed_line(vec![pt(4.0, 20.0), pt(5.2, 15.2), pt(16.8, 3.6), pt(20.4, 7.2), pt(8.8, 18.8)], st));
+            linha(&[(14.3, 6.1), (17.9, 9.7)]);
+            p.add(Shape::convex_polygon(vec![pt(4.0, 20.0), pt(4.8, 16.8), pt(7.2, 19.2)], cor, Stroke::NONE));
+        }
+        // a caneta de ar e a névoa
+        Icone::Airbrush => {
+            p.add(Shape::closed_line(vec![pt(2.8, 17.2), pt(11.0, 9.0), pt(15.0, 13.0), pt(6.8, 21.2)], st));
+            p.add(Shape::closed_line(vec![pt(11.0, 9.0), pt(13.6, 6.4), pt(17.6, 10.4), pt(15.0, 13.0)], st));
+            for (x, y, r) in [(17.4, 5.8, 1.3), (20.6, 7.4, 1.0), (17.6, 2.4, 1.0), (21.2, 3.2, 1.2), (14.4, 3.2, 0.8), (21.6, 11.0, 0.8)] {
+                p.circle_filled(pt(x, y), r * s, cor);
+            }
+        }
+        // cerdas falhando
+        Icone::Texturizado => {
+            for l in [[(3.0, 6.0), (17.0, 4.5)], [(4.0, 10.5), (12.5, 9.8)], [(15.5, 9.4), (21.0, 8.8)], [(3.0, 15.0), (18.5, 13.8)], [(5.0, 19.5), (9.5, 19.2)], [(12.5, 18.8), (20.0, 18.0)]] {
+                linha(&l);
+            }
+        }
+        Icone::Ajustes => {
+            for (y, x) in [(7.5, 15.0), (16.5, 9.0)] {
+                linha(&[(3.5, y), (x - 2.6, y)]);
+                linha(&[(x + 2.6, y), (20.5, y)]);
+                p.circle_stroke(pt(x, y), 2.6 * s, st);
+            }
+        }
+        // os dois eixos e a bolinha presa num trilho
+        Icone::Eixo => {
+            linha(&[(5.0, 3.0), (5.0, 19.0), (21.0, 19.0)]);
+            linha(&[(2.6, 5.6), (5.0, 3.0), (7.4, 5.6)]);
+            linha(&[(18.4, 16.6), (21.0, 19.0), (18.4, 21.4)]);
+            p.circle_filled(pt(13.5, 10.5), 3.3 * s, cor);
+            linha(&[(8.6, 10.5), (9.0, 10.5)]);
+            linha(&[(18.0, 10.5), (18.4, 10.5)]);
         }
         Icone::Borracha => {
             p.add(Shape::closed_line(vec![pt(3.0, 15.0), pt(13.0, 5.0), pt(21.0, 13.0), pt(13.0, 21.0), pt(9.0, 21.0)], st));

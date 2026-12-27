@@ -349,6 +349,7 @@ impl Editor {
             let origem = ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).unwrap_or_default();
             let oc = para_canvas(origem);
             self.arrasto_sel = None;
+            self.eixo.soltar();
             self.marcar_passo();
             // ponto de controle mais perto do dedo (perspectiva/deformação)
             if let Some(s) = &self.selecao {
@@ -393,7 +394,9 @@ impl Editor {
                 let c = para_canvas(pos);
                 match self.arrasto_sel {
                     Some(ArrastoSel::Mover { ponteiro, centro }) => {
-                        self.mexer_selecao(|f| f.centro = [centro[0] + c.x - ponteiro[0], centro[1] + c.y - ponteiro[1]]);
+                        let no = |c: [f32; 2]| c.map(|v| v as f64);
+                        let d = self.com_eixo(no(centro), [(c.x - ponteiro[0]) as f64, (c.y - ponteiro[1]) as f64], px);
+                        self.mexer_selecao(|f| f.centro = [centro[0] + d[0] as f32, centro[1] + d[1] as f32]);
                     }
                     Some(ArrastoSel::Ponto(i)) => {
                         self.mexer_selecao(|f| f.mover_ponto(i, [c.x, c.y]));
@@ -430,6 +433,7 @@ impl Editor {
                 self.refazer_texto();
             }
             self.arrasto_sel = None;
+            self.eixo.soltar();
             if !self.laco.is_empty() {
                 aviso = self.fechar_laco();
             }

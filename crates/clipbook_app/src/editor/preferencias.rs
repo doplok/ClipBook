@@ -16,6 +16,8 @@ pub struct Preferencias {
     pub ferramenta: Ferramenta,
     pub pincel: OpcoesPincel,
     pub borracha: OpcoesPincel,
+    /// Os ajustes dos outros tipos de pincel e de borracha.
+    pub guardados: super::tipos_pincel::Guardados,
     pub balde: OpcoesBalde,
     pub texto: OpcoesTexto,
     pub onion: OpcoesOnion,
@@ -24,6 +26,8 @@ pub struct Preferencias {
     pub fora_clara: bool,
     /// A timeline e os keyframes grudam no começo dos frames.
     pub ima: bool,
+    /// O que se arrasta anda num eixo só.
+    pub eixo: bool,
 }
 
 impl Default for Preferencias {
@@ -32,12 +36,14 @@ impl Default for Preferencias {
             ferramenta: Ferramenta::Pincel,
             pincel: OpcoesPincel::default(),
             borracha: OpcoesPincel { tamanho: 24.0, pressao_no_tamanho: false, ..Default::default() },
+            guardados: Default::default(),
             balde: OpcoesBalde::default(),
             texto: OpcoesTexto::default(),
             onion: OpcoesOnion::default(),
             grade: Grade::default(),
             fora_clara: false,
             ima: true,
+            eixo: false,
         }
     }
 }
@@ -59,12 +65,14 @@ impl Editor {
             ferramenta,
             pincel: self.pincel,
             borracha: self.borracha,
+            guardados: self.guardados.clone(),
             balde: self.balde,
             texto: self.texto,
             onion: self.onion,
             grade: self.grade,
             fora_clara: self.cam.fora_clara,
             ima: self.cam.ima,
+            eixo: self.eixo.ligado,
         }
     }
 

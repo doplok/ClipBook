@@ -84,7 +84,7 @@ Rápido afina	Fast gets thinner
 Rápido engrossa	Fast gets thicker
 Intensidade	Strength
 Ponta final	Tail taper
-Para usar, ligue "Pressão por dedo" no menu do pincel (toque de novo no pincel já escolhido). A caneta usa a própria pressão.	To use it, turn on "Finger pressure" in the brush menu (tap the brush again when it's already chosen). A stylus uses real pressure.
+Ligue e escolha a força em cada pincel: toque de novo no pincel já escolhido. A caneta usa a própria pressão.	Turn it on and set its strength in each brush: tap the brush again when it's already chosen. A stylus uses real pressure.
 # Barra de cima e ferramentas
 Régua	Ruler
 Copiar	Copy
@@ -101,13 +101,8 @@ Texto	Text
 Tamanho	Size
 Dureza	Hardness
 Estabilizador	Stabilizer
-0 = desligado. Mais alto: o traço segue o dedo com atraso e fica mais liso.	0 = off. Higher: the stroke follows your finger with a delay and gets smoother.
-Borda dura (pixels secos, estilo pixel art)	Hard edge (crisp pixels, pixel-art style)
-A velocidade do dedo muda a espessura e o fim do traço afina. Os ajustes ficam nas Configurações do app.	Finger speed changes the thickness and the stroke tapers at the end. Adjust it in the app's Settings.
-Pressão da caneta muda o tamanho	Stylus pressure changes the size
 Toque e segure no desenho para pegar a cor.	Touch and hold the drawing to pick its color.
 Força	Strength
-Borda dura (apaga pixels inteiros)	Hard edge (erases whole pixels)
 Cor	Color
 Tolerância	Tolerance
 Fechar lacunas (px)	Close gaps (px)
@@ -128,7 +123,6 @@ Largura	Width
 Altura	Height
 Ângulo	Angle
 # Cor
-Novos tipos de pincel chegam em breve	New brush types coming soon
 Toque no desenho para pegar a cor	Tap the drawing to pick a color
 Pronto	Done
 Pegar cor do desenho	Pick color from drawing
@@ -756,3 +750,32 @@ Passa	Overshoot
 Quica	Bounce
 camada	layer
 camadas	layers
+Pincel	Brush
+Borracha	Eraser
+Lápis	Pencil
+Airbrush	Airbrush
+Texturizado	Textured
+Grão	Grain
+Fluxo	Flow
+Textura	Texture
+Pressão	Pressure
+Borda dura	Hard edge
+pixels secos, estilo pixel art	crisp pixels, pixel-art style
+Pressão da caneta	Stylus pressure
+Devagar solta mais tinta. Parado, vai enchendo.	Slow sprays more. Hold still to fill in.
+Rápido sai claro, devagar sai escuro.	Fast gets light, slow gets dark.
+Rápido sai escuro, devagar sai claro.	Fast gets dark, slow gets light.
+Rápido fica mais fino e seco.	Fast gets thinner and drier.
+Rápido afina, devagar engrossa.	Fast gets thin, slow gets thick.
+Rápido engrossa, devagar afina.	Fast gets thick, slow gets thin.
+Trava de eixo	Axis lock
+arrastar só para os lados, ou só para cima e para baixo	drag only sideways, or only up and down
+Trava de eixo: só para os lados, ou só para cima e para baixo	Axis lock: only sideways, or only up and down
+Trava de eixo ligada: arraste para os lados ou para cima e para baixo	Axis lock on: drag sideways or up and down
+Trava de eixo desligada	Axis lock off
+Fim	End
+Puxe esta aba para mudar o tamanho do tweening	Drag this tab to change the tween's length
+Deixe a agulha no meio do tweening para cortar	Put the needle inside the tween to split it
+Cortado em 2 tweenings	Split into 2 tweens
+O projeto cresceu: agora tem {n} frames	The project got longer: now it has {n} frames
+Para mover um keyframe, segure ele um instante e arraste	To move a keyframe, hold it for a moment, then drag

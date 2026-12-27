@@ -28,6 +28,9 @@ pub fn linha_chave(ui: &mut Ui, largura: f32, nome: &str, explica: &str, ligado:
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             ui.set_width(largura - 64.0);
+            if explica.is_empty() {
+                ui.add_space(12.0); // sozinho, o nome fica na altura da chave
+            }
             ui.label(egui::RichText::new(crate::idioma::tr(&nome)).size(15.5).color(TEXTO));
             if !explica.is_empty() {
                 ui.label(egui::RichText::new(crate::idioma::tr(&explica)).size(12.0).color(TEXTO_FRACO));

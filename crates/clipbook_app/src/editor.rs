@@ -6,6 +6,7 @@ mod camera;
 mod cor;
 mod contorno;
 mod deslize;
+mod eixo;
 mod ficha;
 mod fundo;
 mod inbetween;
@@ -17,6 +18,7 @@ mod palco;
 mod regua;
 mod pegar;
 mod preferencias;
+mod tipos_pincel;
 mod tira;
 mod selecao;
 mod simbolos;
@@ -112,6 +114,11 @@ pub struct Editor {
     ferramenta: Ferramenta,
     pincel: OpcoesPincel,
     borracha: OpcoesPincel,
+    guardados: tipos_pincel::Guardados,
+    amostras: tipos_pincel::Amostras,
+    /// A janela dos quatro tipos de pincel.
+    tipos_abertos: bool,
+    eixo: eixo::TravaDeEixo,
     balde: OpcoesBalde,
     onion: OpcoesOnion,
     painel_aberto: bool,
@@ -282,6 +289,10 @@ impl Editor {
             ferramenta: pref.ferramenta,
             pincel: pref.pincel,
             borracha: pref.borracha,
+            guardados: pref.guardados,
+            amostras: Default::default(),
+            tipos_abertos: false,
+            eixo: eixo::TravaDeEixo::com(pref.eixo),
             balde: pref.balde,
             onion: pref.onion,
             painel_aberto: false,
@@ -412,7 +423,7 @@ impl Editor {
         r.err().map(|e| tf!("Não foi possível salvar: {e}", e = e))
     }
 
-    fn desfazer(&mut self, agora: f64) {
+    pub(crate) fn desfazer(&mut self, agora: f64) {
         // com a borda de um frame na mão, o histórico espera soltar
         if self.arrasto.is_some() || self.arrasto_laco.is_some() || self.bloco_na_mao.is_some() || self.simbolo_na_mao() || self.cam.na_mao() || self.tw.na_mao() || self.mover.is_some() {
             return;
@@ -648,9 +659,12 @@ impl Editor {
         }
         let ferramenta_de_tinta = ferramenta_pinta(self.ferramenta);
         if desenhando && ferramenta_de_tinta && self.seletor_cor.is_none() && !self.painel_camadas && !self.menu_aberto {
-            if let Some(a) = self.barra_rapida(&ctx) {
-                acao = a;
+            self.barra_rapida(&ctx);
+            if self.tipos_abertos && !self.painel_aberto && self.ferramenta != Ferramenta::Balde {
+                self.janela_tipos(&ctx);
             }
+        } else {
+            self.tipos_abertos = false;
         }
         if desenhando && self.seletor_cor.is_none() && !self.painel_camadas && !self.menu_aberto {
             self.aba_dos_simbolos(&ctx);
@@ -900,7 +914,7 @@ impl Editor {
                 } else {
                     self.confirmar_selecao();
                     self.ferramenta = f;
-                    self.painel_aberto = false;
+                    (self.painel_aberto, self.tipos_abertos) = (false, false);
                 }
             }
         }
@@ -921,23 +935,9 @@ impl Editor {
                     ui.set_width(largura);
                     ui.spacing_mut().slider_width = (largura - 120.0).max(80.0);
                     match self.ferramenta {
-                        Ferramenta::Pincel => {
-                            let o = &mut self.pincel;
-                            ui.add_enabled(!o.borda_dura, egui::Slider::new(&mut o.dureza, 0.0..=1.0).text(t!("Dureza")));
-                            ui.add(egui::Slider::new(&mut o.estabilizador, 0..=10).text(t!("Estabilizador")))
-                                .on_hover_text(t!("0 = desligado. Mais alto: o traço segue o dedo com atraso e fica mais liso."));
-                            ui.checkbox(&mut o.borda_dura, t!("Borda dura (pixels secos, estilo pixel art)"));
-                            ui.checkbox(&mut o.pressao_dedo, t!("Pressão por dedo"))
-                                .on_hover_text(t!("A velocidade do dedo muda a espessura e o fim do traço afina. Os ajustes ficam nas Configurações do app."));
-                            ui.checkbox(&mut o.pressao_no_tamanho, t!("Pressão da caneta muda o tamanho"));
-                            ui.label(egui::RichText::new(t!("Toque e segure no desenho para pegar a cor.")).small().color(TEXTO_FRACO));
-                        }
-                        Ferramenta::Borracha => {
-                            let o = &mut self.borracha;
-                            ui.add_enabled(!o.borda_dura, egui::Slider::new(&mut o.dureza, 0.0..=1.0).text(t!("Dureza")));
-                            ui.add(egui::Slider::new(&mut o.opacidade, 0.05..=1.0).text(t!("Força")));
-                            ui.add(egui::Slider::new(&mut o.estabilizador, 0..=10).text(t!("Estabilizador")));
-                            ui.checkbox(&mut o.borda_dura, t!("Borda dura (apaga pixels inteiros)"));
+                        Ferramenta::Pincel | Ferramenta::Borracha => {
+                            let alto = (tela.max.y - topo - 60.0).max(200.0);
+                            egui::ScrollArea::vertical().max_height(alto).min_scrolled_height(alto).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| self.painel_da_tinta(ui, largura));
                         }
                         Ferramenta::Balde => {
                             ui.horizontal(|ui| {
@@ -1180,7 +1180,7 @@ impl Editor {
             self.recompor = true;
         }
         if resp.clicked() || resp.drag_started() {
-            self.painel_aberto = false;
+            (self.painel_aberto, self.tipos_abertos) = (false, false);
         }
 
         // --- Dedos na tela (Android). Com 2 ou mais, é gesto: o traço começado some.
@@ -1210,6 +1210,7 @@ impl Editor {
             }
             self.laco.clear();
             self.arrasto_sel = None;
+            self.eixo.soltar();
             self.largar_simbolo();
             self.largar_camera();
             self.largar_regua();
@@ -1306,7 +1307,8 @@ impl Editor {
             }
         } else if !navegando && !self.tocando {
             let camada_travada = self.projeto.camadas[self.camada].travada;
-            let conta_gotas_pedido = (resp.long_touched() || resp.secondary_clicked()) && self.selecao.is_none() && self.laco.is_empty();
+            let segurou = resp.long_touched() && !(self.ferramenta == Ferramenta::Pincel && tipos_pincel::segurar_enche(&self.pincel));
+            let conta_gotas_pedido = (segurou || resp.clicked_by(egui::PointerButton::Secondary)) && self.selecao.is_none() && self.laco.is_empty();
             if self.conta_gotas_ativo {
                 // conta-gotas do seletor de cor: o toque só escolhe a cor
                 if resp.clicked() || resp.drag_stopped() {
@@ -1397,6 +1399,7 @@ impl Editor {
         self.desenhar_selecao(&p, &na_camada, agora);
         self.desenhar_tween(&p, &na_camada);
         self.desenhar_simbolo(&p, &na_camada);
+        self.desenhar_eixo(&p, &na_camada);
         self.desenhar_mover(&p, &para_tela);
         self.linhas.lugares.canvas = Rect::from_min_max(cantos[0], cantos[2]);
         acao
@@ -1456,7 +1459,7 @@ impl Editor {
             // a régua já é lisa: estabilizar arredondaria os cantos
             let opcoes = if na_regua.is_some() { OpcoesPincel { estabilizador: 0, ..opcoes } } else { opcoes };
             let mut t = Traco::novo(self.projeto.area(), modo, opcoes);
-            if modo == Modo::Pintar && opcoes.pressao_dedo && pressao.is_none() {
+            if opcoes.pressao_dedo && pressao.is_none() {
                 t = t.com_dedo(self.pressao_dedo, 1.0 / px.max(1e-4));
             }
             self.traco = Some(t);
@@ -1478,8 +1481,9 @@ impl Editor {
                     ctx.request_repaint(); // dedo parado: a ponta vai enchendo
                 }
             } else {
+                let forca = pressao.unwrap_or(t.opcoes.tipo.sem_pressao());
                 for (x, y) in pontos {
-                    t.ponto(x, y, pressao.unwrap_or(1.0));
+                    t.ponto(x, y, forca);
                 }
             }
         }
@@ -2060,7 +2064,7 @@ fn ima_rotacao(a: f32) -> f32 {
 mod testes {
     use super::*;
 
-    fn editor(dir: &std::path::Path) -> Editor {
+    pub(crate) fn editor(dir: &std::path::Path) -> Editor {
         let pasta = dir.join("projetos").join("p");
         std::fs::create_dir_all(&pasta).unwrap();
         Editor::new(Projeto::novo("t", 64, 48, 12), pasta)

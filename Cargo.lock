@@ -710,6 +710,7 @@ dependencies = [
  "clipbook_nucleo",
  "epaint_default_fonts",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

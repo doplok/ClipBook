@@ -11,7 +11,8 @@ use eframe::egui::{self, pos2, vec2, Align2, Color32, CornerRadius, FontId, Id, 
 
 use super::audio::linha_do_tempo::tempo_texto;
 use super::deslize::Deslize;
-use super::pegar::{toque_sem_limite, PARADO, SEGURAR_E_PEGAR};
+use super::pegar::{anda_na_beira, toque_sem_limite, PARADO, SEGURAR_E_PEGAR, SEGURAR_NO_TWEEN};
+use super::tweening::Pega;
 use super::{Acao, Editor};
 use crate::icones::{self, Icone};
 use crate::tema::*;
@@ -38,6 +39,10 @@ pub(super) struct Linhas {
     /// O toque atual já virou rolar, marcar ou puxar: segurar não pega mais o frame.
     decidido: bool,
     segurou: bool,
+    /// A fita andou sozinha com algo do tweening na mão.
+    rolou: bool,
+    /// Já avisou que é preciso segurar o keyframe.
+    ensinou: bool,
     menu: Option<MenuBloco>,
     /// 0 = fechada, 1 = aberta (no meio enquanto desliza).
     abertura: f32,
@@ -297,10 +302,31 @@ impl Editor {
                         self.cam.ima = !self.cam.ima;
                         self.aviso_pendente = Some(if self.cam.ima { t!("Ímã ligado: gruda no começo dos frames") } else { t!("Ímã desligado: para em qualquer instante") }.into());
                     }
+                    let no_tween = self.tween_escolhida();
+                    if no_tween {
+                        let r = botao_compacto(ui, Icone::Eixo, true, self.eixo.ligado).on_hover_text(t!("Trava de eixo: só para os lados, ou só para cima e para baixo"));
+                        self.linhas.lugares.botoes.insert("eixo", r.rect.center());
+                        if r.clicked() {
+                            self.trocar_eixo();
+                        }
+                        let r = botao_compacto(ui, Icone::Dividir, self.pode_cortar_tween(), false).on_hover_text(t!("Dividir"));
+                        self.linhas.lugares.botoes.insert("cortar", r.rect.center());
+                        if r.clicked() {
+                            self.cortar_tween_na_agulha();
+                        }
+                    }
                     let n = match &self.projeto.camadas[self.camada].tween {
                         Some(t) if !self.cam.escolhida => t.chaves.len(),
                         _ => self.projeto.camera.as_ref().map_or(0, |c| c.chaves.len()),
                     };
+                    if no_tween {
+                        // com os três botões, só cabe a bolinha com o número
+                        ui.add_space(3.0);
+                        ui.label(egui::RichText::new(n.to_string()).size(13.5).color(TEXTO_FRACO));
+                        let (r, _) = ui.allocate_exact_size(vec2(9.0, 20.0), Sense::hover());
+                        ui.painter().circle_filled(r.center(), 4.0, TEXTO_FRACO);
+                        return;
+                    }
                     ui.label(egui::RichText::new(if n == 1 { t!("1 keyframe").into() } else { tf!("{n} keyframes", n = n) }).size(13.5).color(TEXTO_FRACO));
                     return;
                 }
@@ -576,7 +602,15 @@ impl Editor {
         let levando = self.seguir_bloco(&ctx, area);
         // com um bloco na mão dá para passar um pouco do fim
         let ate = if bloco { fim + 3.0 * FRAME } else { fim };
-        self.linhas.desliza.desloc = (self.linhas.desliza.desloc + anda + levando.map_or(0.0, |v| v.x)).clamp(0.0, ate);
+        // com um tweening ou um keyframe na mão, a fita anda sozinha perto das beiras
+        let moveu = ctx.input(|i| i.pointer.press_origin().zip(i.pointer.latest_pos()).is_some_and(|(a, b)| a.distance(b) > PARADO));
+        let na_beira = if moveu && (self.com_tween_na_mao() || self.com_chave_na_mao()) { anda_na_beira(ctx.input(|i| i.pointer.latest_pos()), area, dt) } else { 0.0 };
+        if na_beira != 0.0 {
+            self.linhas.rolou = true;
+            ctx.request_repaint();
+        }
+        let ate = if self.com_tween_na_mao() { fim + 3.0 * FRAME } else { ate };
+        self.linhas.desliza.desloc = (self.linhas.desliza.desloc + anda + na_beira + levando.map_or(0.0, |v| v.x)).clamp(0.0, ate);
 
         let alvo_atual = self.lugar_na_fita();
         if !self.linhas.iniciada {
@@ -601,6 +635,11 @@ impl Editor {
             (k >= 0.0 && (k as usize) < n).then(|| n - 1 - k as usize)
         };
         let frame_em = |x: f32| ((x - meio + desloc) / FRAME).floor();
+        let no_tween = |ed: &Self, o: Pos2| {
+            let livre = !na_camera(o.y) && !ed.linhas.selecionando && !ed.inbetween_em_uso() && ed.mover.is_none() && area.contains(o);
+            let c = camada_em(o.y).filter(|_| livre)?;
+            Some((c, ed.pega_no_ponto(c, o.x, &|f| meio + f * FRAME - desloc)?))
+        };
         if r_regua.drag_started() {
             self.linhas.desliza.comecar(agora, origem.map_or(meio, |p| p.x));
         }
@@ -614,13 +653,15 @@ impl Editor {
             self.linhas.decidido = true;
             let o = origem.unwrap_or(area.center());
             let d = andou;
-            let chave = self.chave_no_ponto(o.x, &|f| meio + f * FRAME - desloc).filter(|_| na_camera(o.y) && !self.inbetween_em_uso());
-            let do_tween = camada_em(o.y).filter(|_| !na_camera(o.y) && !self.linhas.selecionando && !self.inbetween_em_uso() && self.mover.is_none());
-            let do_tween = do_tween.and_then(|c| Some((c, self.chave_tween_no_ponto(c, o.x, &|f| meio + f * FRAME - desloc)?)));
-            if let Some(i) = chave.filter(|_| d.x.abs() >= d.y.abs() && self.mover.is_none()) {
-                self.pegar_chave(i);
-            } else if let Some((c, i)) = do_tween.filter(|_| d.x.abs() >= d.y.abs()) {
-                self.pegar_chave_tween(c, i);
+            // as abas das pontas são só para puxar: não precisa segurar. O resto se move depois de
+            // segurar parado; antes disso, o dedo só rola a timeline
+            let tem_chave = na_camera(o.y) && self.chave_no_ponto(o.x, &|f| meio + f * FRAME - desloc).is_some() || matches!(no_tween(self, o), Some((_, Pega::Chave(_))));
+            if tem_chave && d.x.abs() >= d.y.abs() && !std::mem::replace(&mut self.linhas.ensinou, true) {
+                self.aviso_pendente = Some(t!("Para mover um keyframe, segure ele um instante e arraste").into());
+            }
+            let aba = no_tween(self, o).filter(|(_, q)| d.x.abs() >= d.y.abs() && matches!(q, Pega::Comeco(_) | Pega::Fim(_)));
+            if let Some((c, q)) = aba {
+                self.pegar_no_tween(c, q);
             } else if self.linhas.selecionando {
                 if let Some(c) = camada_em(o.y) {
                     self.linhas.marcando = Some((c, frame_em(o.x).max(0.0) as u32, self.linhas.marcados.clone(), self.linhas.marcados_tween.clone()));
@@ -632,10 +673,14 @@ impl Editor {
             }
         }
         if self.com_chave_na_mao() {
-            self.seguir_chave(dedo.map(|p| ((p.x - meio + desloc) / FRAME) as f64), r_area.dragged());
+            self.seguir_chave(dedo.map(|p| ((p.x - meio + desloc) / FRAME) as f64), apertada);
         }
-        if self.com_chave_tween_na_mao() {
-            self.seguir_chave_tween(dedo.map(|p| ((p.x - meio + desloc) / FRAME) as f64), r_area.dragged());
+        if self.com_tween_na_mao() {
+            self.seguir_no_tween(dedo.map(|p| ((p.x - meio + desloc) / FRAME) as f64), apertada);
+            if !apertada && std::mem::take(&mut self.linhas.rolou) {
+                // a fita andou junto: a agulha fica onde ela parou
+                self.ir_para_instante(self.com_ima((desloc / FRAME) as f64));
+            }
         }
         if let (Some(y), Some(p)) = (self.linhas.arrasto_y, dedo) {
             self.linhas.rolagem_y = (self.linhas.rolagem_y + y - p.y).clamp(0.0, max_y);
@@ -672,10 +717,38 @@ impl Editor {
             self.linhas.rolagem_y = (self.linhas.rolagem_y - rolar.y).clamp(0.0, max_y);
         }
 
+        let mut anel = None;
         // segurar parado: o frame ou loop sai do lugar
         if apertada && !self.linhas.decidido && !self.linhas.segurou && !self.linhas.selecionando && self.mover.is_none() && !self.inbetween_em_uso() && self.arrasto_laco.is_none() {
             let inicio = ctx.input(|i| i.pointer.press_start_time()).unwrap_or(agora);
-            if agora - inicio >= SEGURAR_E_PEGAR {
+            let da_camera = origem.filter(|o| area.contains(*o) && na_camera(o.y)).and_then(|o| self.chave_no_ponto(o.x, &|f| meio + f * FRAME - desloc));
+            let do_tween = origem.and_then(|o| no_tween(self, o));
+            if da_camera.is_some() || do_tween.is_some() {
+                // um keyframe ou um tweening: o anel fecha, e ele sai do lugar
+                toque_sem_limite(&ctx, true);
+                ctx.request_repaint();
+                let k = ((agora - inicio) / SEGURAR_NO_TWEEN).min(1.0) as f32;
+                let x = |f: f64| meio + f as f32 * FRAME - desloc;
+                let ox = match (da_camera, do_tween) {
+                    (Some(i), _) => x(self.projeto.camera.as_ref().unwrap().chaves[i].frame),
+                    (_, Some((c, Pega::Chave(i)))) => x(self.projeto.camadas[c].tween.as_ref().unwrap().chaves[i].frame),
+                    _ => origem.unwrap().x,
+                };
+                let y = origem.map_or(0.0, |o| if na_camera(o.y) { y0 - alt_cam / 2.0 } else { y0 + (((o.y - y0) / ALT_LINHA).floor() + 0.5) * ALT_LINHA });
+                anel = Some((pos2(ox, y), k)).filter(|_| k > 0.25 && k < 1.0);
+                if k >= 1.0 {
+                    self.linhas.segurou = true;
+                    self.linhas.decidido = true;
+                    self.linhas.rolou = false;
+                    self.linhas.desliza.parar();
+                    match (da_camera, do_tween) {
+                        (Some(i), _) => self.pegar_chave(i),
+                        (_, Some((c, q))) => self.pegar_no_tween(c, q),
+                        _ => {}
+                    }
+                    self.teclado.chamar_java("vibrar", "12", "");
+                }
+            } else if agora - inicio >= SEGURAR_E_PEGAR {
                 self.linhas.segurou = true;
                 if let Some((c, o)) = origem.and_then(|o| camada_em(o.y).map(|c| (c, o))) {
                     let (f, n_camadas) = (frame_em(o.x), n);
@@ -719,7 +792,7 @@ impl Editor {
                 if self.linhas.selecionando {
                     self.marcar_no_tween(c, f as u32, f as u32, true);
                 } else {
-                    self.tocar_na_faixa(c, p, &|f| meio + f * FRAME - desloc);
+                    self.tocar_na_faixa(c, p, &|f| meio + f * FRAME - desloc, true);
                     self.linhas.desliza.alvo = Some(self.lugar_na_fita());
                     self.linhas.desliza.vel = 0.0;
                 }
@@ -759,7 +832,7 @@ impl Editor {
         }
 
         // --- movimento sozinho: peteleco com freio, ímã, seguir o play
-        if !self.linhas.desliza.arrastando && self.arrasto_laco.is_none() && self.bloco_na_mao.is_none() {
+        if !self.linhas.desliza.arrastando && self.arrasto_laco.is_none() && self.bloco_na_mao.is_none() && !self.com_tween_na_mao() && !self.com_chave_na_mao() {
             if self.linhas.desliza.vel != 0.0 {
                 let parou = self.linhas.desliza.frear(dt, 0.0, fim);
                 self.folhear_na_fita();
@@ -810,6 +883,13 @@ impl Editor {
             let fonte = if atual { FontId::new(12.5, egui::FontFamily::Proportional) } else { FontId::proportional(12.0) };
             pr.text(r.center(), Align2::CENTER_CENTER, format!("{}", f + 1), fonte, if atual { SOBRE_DESTAQUE } else { TEXTO_FRACO });
         }
+        if self.tween_escolhida() && !self.dentro_de_simbolo() {
+            // o fim do último frame é um lugar de verdade para parar
+            let (x, no_fim) = (x_de(total as f32), self.instante() > total as f64 - 1e-3);
+            let cor = if no_fim { DESTAQUE } else { TEXTO_FRACO };
+            pr.line_segment([pos2(x, regua.min.y + 3.0), pos2(x, regua.max.y - 7.0)], Stroke::new(2.0, cor));
+            pr.text(pos2(x + 6.0, regua.center().y - 3.0), Align2::LEFT_CENTER, t!("Fim"), FontId::proportional(12.0), cor);
+        }
         let clip = ui.painter_at(area);
         if alt_cam > 0.0 {
             let linha = Rect::from_min_size(pos2(area.min.x, y0 - alt_cam), vec2(area.width(), alt_cam));
@@ -830,6 +910,14 @@ impl Editor {
         if let Some((c, f)) = self.bloco_na_mao.as_ref().and_then(|b| b.alvo) {
             let q = self.bloco_na_mao.as_ref().unwrap().frames();
             self.marcar_alvo(&clip, Rect::from_min_size(pos2(x_de(f as f32) + 1.0, y0 + (n - 1 - c) as f32 * ALT_LINHA + 4.0), vec2(q as f32 * FRAME - 2.0, ALT_LINHA - 8.0)));
+        }
+        if let Some(f) = self.cola_do_ima() {
+            let x = x_de(f as f32);
+            clip.line_segment([pos2(x, area.min.y), pos2(x, area.max.y)], Stroke::new(3.0, DESTAQUE));
+        }
+        if let Some((o, k)) = anel {
+            let pts = (0..=24).map(|i| i as f32 / 24.0 * k * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2).map(|a| o + 17.0 * vec2(a.cos(), a.sin())).collect();
+            clip.add(Shape::line(pts, Stroke::new(4.0, Color32::WHITE)));
         }
         // instante livre (câmera, Tweening): a linha fina e o triângulo marcam o instante exato
         if agulha.is_none() {
@@ -924,7 +1012,10 @@ impl Editor {
             p.rect_filled(linha.shrink2(vec2(0.0, 1.0)), 0, Color32::from_white_alpha(5));
         }
         if self.projeto.camadas[c].tweening() {
-            self.desenhar_faixa(p, linha, c, x_de);
+            self.desenhar_faixa(p, linha, c, x_de, true);
+            if ativa {
+                self.marcar_abas(linha.center().y, x_de);
+            }
             let r = |a: u32, b: u32| Rect::from_min_max(pos2(x_de(a as f32) + 2.0, linha.min.y + 5.0), pos2(x_de(b as f32) - 2.0, linha.max.y - 5.0));
             for &(_, f) in self.linhas.marcados_tween.iter().filter(|m| m.0 == c) {
                 p.rect_filled(r(f, f + 1), 6, DESTAQUE.gamma_multiply(0.4));

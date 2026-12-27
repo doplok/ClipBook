@@ -230,11 +230,10 @@ impl Configuracoes {
             });
             exemplo_pressao(ui, w, *o);
             ui.spacing_mut().slider_width = (w - 160.0).max(90.0);
-            ui.add(egui::Slider::new(&mut o.intensidade, 0..=90).suffix("%").text(t!("Intensidade")));
             ui.add(egui::Slider::new(&mut o.ponta, 0..=200).text(t!("Ponta final")));
         });
         ui.add_space(4.0);
-        ui.label(egui::RichText::new(t!("Para usar, ligue \"Pressão por dedo\" no menu do pincel (toque de novo no pincel já escolhido). A caneta usa a própria pressão.")).small().color(TEXTO_FRACO));
+        ui.label(egui::RichText::new(t!("Ligue e escolha a força em cada pincel: toque de novo no pincel já escolhido. A caneta usa a própria pressão.")).small().color(TEXTO_FRACO));
         if self.pressao_dedo != antes {
             self.salvar();
         }

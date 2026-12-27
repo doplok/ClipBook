@@ -531,6 +531,7 @@ impl Editor {
         if resp.drag_started() {
             let m = ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).unwrap_or_default();
             let q = no_canvas(m);
+            self.eixo.soltar();
             self.simbolos.pega = self.pegar(&i, k, m, q, (raio, px), para_tela).map(|p| (p, i));
             if self.simbolos.pega.is_none() {
                 // de um symbol de Tweening para outro, o mesmo arrasto já leva
@@ -547,7 +548,10 @@ impl Editor {
         if let (Some((pega, z)), Some(m)) = (&self.simbolos.pega, resp.interact_pointer_pos()) {
             let (z, q) = (z.clone(), no_canvas(m));
             let nova = match *pega {
-                Pega::Corpo(o) => Instancia { p: [z.p[0] + q[0] - o[0], z.p[1] + q[1] - o[1]], ..z },
+                Pega::Corpo(o) => {
+                    let d = self.com_eixo(z.p, [q[0] - o[0], q[1] - o[1]], px);
+                    Instancia { p: [z.p[0] + d[0], z.p[1] + d[1]], ..z }
+                }
                 Pega::Alca(pega, m, de) => {
                     let (n, fixo) = alcas::arrastar(pega, &m, de, q, px);
                     self.por_moldura(&z, pega, &n, fixo)
@@ -565,6 +569,7 @@ impl Editor {
             self.mudar_simbolo(|i| *i = nova);
         }
         if self.simbolos.pega.is_some() && !resp.dragged() {
+            self.eixo.soltar();
             self.simbolos.pega = None;
             self.firmar_simbolo();
         }

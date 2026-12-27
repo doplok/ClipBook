@@ -97,7 +97,7 @@ impl Projeto {
         let mut onde: Option<(usize, u32, u32, u32)> = None;
         for f in tempos {
             if let Some(t) = &c.tween {
-                let Some(i) = t.antes_de(f as f64).filter(|&i| !t.chaves[i].vazio && t.chaves[i].i.simbolo == id) else { break };
+                let Some(i) = t.antes_de(f as f64).filter(|&i| !t.chaves[i].vazio && !t.chaves[i].acabou(f as f64) && t.chaves[i].i.simbolo == id) else { break };
                 let de = t.conta_de(i);
                 v.push((&t.chaves[de].i, ha_quanto(t, f as f64), de));
                 continue;

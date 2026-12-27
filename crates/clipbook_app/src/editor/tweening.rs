@@ -35,12 +35,32 @@ const ABAS: [(&str, Color32); 5] = [
     ("Cor", Color32::from_rgb(0xFF, 0x8A, 0xD0)),
 ];
 
-struct ArrastoChave {
+/// O que o dedo pega na faixa da Tweening.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Pega {
+    Chave(usize),
+    /// O tweening inteiro, pela posição em [`clipbook_nucleo::Tweening::pedacos`].
+    Pedaco(usize),
+    /// As abas laranjas, do lado de fora das pontas do escolhido.
+    Comeco(usize),
+    Fim(usize),
+}
+
+struct Arrasto {
     camada: usize,
-    i: usize,
+    que: Pega,
     base: Vec<Camada>,
     total: f64,
+    /// Onde o dedo pegou, em frames.
+    pega: Option<f64>,
+    /// O frame em que o ímã grudou agora.
+    cola: Option<f64>,
 }
+
+/// Alcance do ímã nas pontas de um tweening, em pontos.
+const IMA_DA_FAIXA: f64 = 12.0;
+/// Largura das abas.
+const ABA: f32 = 16.0;
 
 #[derive(Default)]
 pub(super) struct EstadoTween {
@@ -54,7 +74,7 @@ pub(super) struct EstadoTween {
     balao: Option<(f64, Pos2, f64)>,
     copiada: Option<Instancia>,
     movimento: Option<Vec<ChaveTween>>,
-    arrasto: Option<ArrastoChave>,
+    arrasto: Option<Arrasto>,
     /// O trecho cujo caminho o dedo está puxando.
     puxando: Option<usize>,
     toque_na_bolinha: f64,
@@ -126,8 +146,8 @@ impl Editor {
     /// O trecho vai de um keyframe até outro que aparece?
     fn trecho_inteiro(&self) -> Option<usize> {
         let k = self.trecho_do_tween()?;
-        let v = &self.projeto.camadas[self.camada].tween.as_ref()?.chaves;
-        (!v[k].vazio && v[k].frame <= self.instante() + 1e-9 && v.get(k + 1).is_some_and(|b| !b.vazio)).then_some(k)
+        let t = self.projeto.camadas[self.camada].tween.as_ref()?;
+        (t.chaves[k].frame <= self.instante() + 1e-9 && t.segue(k).is_some()).then_some(k)
     }
 
     fn trecho_com_tween(&self) -> Option<usize> {
@@ -439,9 +459,7 @@ impl Editor {
                 p.chave_vazia(c, f);
                 return;
             }
-            let Some(k) = p.chave_nova(c, f) else { return };
-            let v = &mut p.camadas[c].tween.as_mut().unwrap().chaves;
-            (v[k].vazio, v[k].tween) = (false, Some(Tween::default()));
+            p.encher_de_novo(c, f);
         });
         self.aviso_pendente = Some(if some { t!("Keyframe vazio: some daqui até o próximo keyframe") } else { t!("Aparece de novo a partir daqui") }.into());
     }
@@ -511,8 +529,8 @@ impl Editor {
         }
         let c = self.camada;
         let tela = |q: [f64; 2]| para_tela(q.map(|v| v as f32));
-        let v = &self.projeto.camadas[c].tween.as_ref().unwrap().chaves;
-        let andam: Vec<(f64, f64)> = v.windows(2).filter(|w| w[0].tween.is_some() && !w[0].vazio && !w[1].vazio).map(|w| (w[0].frame, w[1].frame)).collect();
+        let t = self.projeto.camadas[c].tween.as_ref().unwrap();
+        let andam: Vec<(f64, f64)> = t.chaves.iter().enumerate().filter(|(_, a)| a.tween.is_some()).filter_map(|(k, a)| Some((a.frame, t.segue(k)?.frame))).collect();
         let frames: f64 = andam.iter().map(|(a, b)| b - a).sum();
         let salto = (frames / 120.0).ceil().max(1.0);
         for (a, b) in andam {
@@ -535,13 +553,14 @@ impl Editor {
                 p.circle_filled(*q, 2.4, CAMINHO);
             }
         }
-        for k in v {
-            if let Some(i) = self.projeto.tween_em(c, k.frame) {
+        for k in &t.chaves {
+            // o que está bem no fim aparece até um nadinha antes dele
+            if let Some(i) = self.projeto.tween_em(c, k.frame - if k.no_fim() { 1e-6 } else { 0.0 }) {
                 p.circle(tela(i.p), 5.0, PRETO, Stroke::new(2.0, Color32::WHITE));
             }
         }
         if let Some((k, m)) = self.bolinha_do_caminho(para_tela) {
-            let curvo = v[k].tween.as_ref().is_some_and(|t| t.al.is_some());
+            let curvo = t.chaves[k].tween.as_ref().is_some_and(|t| t.al.is_some());
             let (dentro, fora) = if curvo { (CAMINHO, Color32::WHITE) } else { (Color32::from_rgb(0xDC, 0xEB, 0xFF), CAMINHO) };
             p.circle(m, 8.0, dentro, Stroke::new(2.5, fora));
             self.linhas.lugares.botoes.insert("bolinha do caminho", m);
@@ -611,7 +630,7 @@ impl Editor {
         // nenhum frame é criado: o que passa do fim da animação fica de fora
         let total = self.projeto.duracao() as f64;
         let ini = v[0].frame;
-        let v: Vec<_> = v.into_iter().filter(|k| f + k.frame - ini <= total - 1.0 + 1e-6).collect();
+        let v: Vec<_> = v.into_iter().filter(|k| f + k.frame - ini <= total + 1e-6).collect();
         if v.is_empty() {
             return;
         }
@@ -928,8 +947,48 @@ impl Editor {
         (0..v.len()).filter(|i| d(i) < ALCANCE).min_by(|a, b| d(a).total_cmp(&d(b)))
     }
 
+    /// O tweening que está embaixo da agulha, na camada escolhida.
+    fn pedaco_escolhido(&self) -> Option<usize> {
+        if !self.tween_escolhida() {
+            return None;
+        }
+        self.projeto.camadas[self.camada].tween.as_ref()?.pedaco_em(self.instante())
+    }
+
+    /// O que está embaixo do dedo na faixa da camada `c`.
+    pub(super) fn pega_no_ponto(&self, c: usize, x: f32, x_de: &impl Fn(f32) -> f32) -> Option<Pega> {
+        let v = self.projeto.camadas.get(c)?.tween.as_ref()?.pedacos();
+        if let Some(p) = self.pedaco_escolhido().filter(|_| c == self.camada) {
+            let (a, b) = (x - x_de(v[p].ini as f32), x - x_de(v[p].fim as f32));
+            if (4.0..ABA + 10.0).contains(&b) {
+                return Some(Pega::Fim(p));
+            }
+            if (4.0..ABA + 10.0).contains(&-a) {
+                return Some(Pega::Comeco(p));
+            }
+        }
+        if let Some(i) = self.chave_tween_no_ponto(c, x, x_de) {
+            return Some(Pega::Chave(i));
+        }
+        v.iter().position(|p| x >= x_de(p.ini as f32) && x <= x_de(p.fim as f32)).map(Pega::Pedaco)
+    }
+
+    /// Onde estão as abas e as pontas, para o roteiro de teste.
+    pub(super) fn marcar_abas(&mut self, y: f32, x_de: &impl Fn(f32) -> f32) {
+        let Some(k) = self.pedaco_escolhido() else { return };
+        let q = self.projeto.camadas[self.camada].tween.as_ref().unwrap().pedacos().swap_remove(k);
+        let (a, b) = (x_de(q.ini as f32), x_de(q.fim as f32));
+        for (nome, x) in [("aba começo", a - ABA / 2.0), ("aba fim", b + ABA / 2.0), ("meio da faixa", (a + b) / 2.0)] {
+            self.linhas.lugares.botoes.insert(nome, pos2(x, y));
+        }
+    }
+
     /// Toque na faixa da camada.
-    pub(super) fn tocar_na_faixa(&mut self, c: usize, p: Pos2, x_de: &impl Fn(f32) -> f32) {
+    pub(super) fn tocar_na_faixa(&mut self, c: usize, p: Pos2, x_de: &impl Fn(f32) -> f32, abas: bool) {
+        if abas && matches!(self.pega_no_ponto(c, p.x, x_de), Some(Pega::Comeco(_) | Pega::Fim(_))) {
+            self.aviso_pendente = Some(t!("Puxe esta aba para mudar o tamanho do tweening").into());
+            return;
+        }
         let total = self.projeto.duracao() as f64;
         let era = self.tween_escolhida() && self.camada == c;
         let antes = self.instante();
@@ -944,37 +1003,104 @@ impl Editor {
             }
             None => {
                 let t = ((p.x - x_de(0.0)) / (x_de(1.0) - x_de(0.0))) as f64;
-                self.ir_para_instante(if self.cam.ima || self.dentro_de_simbolo() { t.floor().min(total - 1.0) } else { t });
+                // o último frame tem dois lugares: o começo e o fim dele
+                self.ir_para_instante(match self.cam.ima || self.dentro_de_simbolo() {
+                    true if t > total - 0.5 => total,
+                    true => t.floor(),
+                    false => t,
+                });
             }
         }
     }
 
-    pub(super) fn pegar_chave_tween(&mut self, c: usize, i: usize) {
+    /// Dá para cortar o tweening na agulha?
+    pub(super) fn pode_cortar_tween(&self) -> bool {
+        let Some(t) = self.projeto.camadas[self.camada].tween.as_ref() else { return false };
+        let f = self.instante();
+        self.pedaco_escolhido().is_some_and(|p| {
+            let p = &t.pedacos()[p];
+            f >= p.ini + FOLGA_CHAVES && f <= p.fim - FOLGA_CHAVES
+        })
+    }
+
+    pub(super) fn cortar_tween_na_agulha(&mut self) {
+        let (c, f) = (self.camada, self.instante());
+        if !self.pode_cortar_tween() {
+            self.aviso_pendente = Some(t!("Deixe a agulha no meio do tweening para cortar").into());
+        } else if !self.camada_bloqueada(c) {
+            self.firmar_simbolo();
+            self.estrutura(self.agora, |p| {
+                p.cortar_tween(c, f, FOLGA_CHAVES);
+            });
+            self.aviso_pendente = Some(t!("Cortado em 2 tweenings").into());
+        }
+    }
+
+    pub(super) fn pegar_no_tween(&mut self, c: usize, que: Pega) {
         self.firmar_simbolo();
         self.escolher_camada(c);
         self.tw.balao = None;
         if !self.camada_bloqueada(c) {
-            self.tw.arrasto = Some(ArrastoChave { camada: c, i, base: self.projeto.camadas.clone(), total: self.projeto.duracao() as f64 });
+            self.tw.arrasto = Some(Arrasto { camada: c, que, base: self.projeto.camadas.clone(), total: self.projeto.duracao() as f64, pega: None, cola: None });
         }
     }
 
-    pub(super) fn com_chave_tween_na_mao(&self) -> bool {
+    pub(super) fn com_tween_na_mao(&self) -> bool {
         self.tw.arrasto.is_some()
     }
 
-    /// Leva o keyframe embaixo do dedo. `frame` = o instante em que o dedo está.
-    pub(super) fn seguir_chave_tween(&mut self, frame: Option<f64>, embaixo: bool) {
-        let Some(a) = self.tw.arrasto.take() else { return };
-        if let Some(f) = frame {
+    /// O frame em que o ímã está grudado, enquanto o dedo leva um tweening.
+    pub(super) fn cola_do_ima(&self) -> Option<f64> {
+        self.tw.arrasto.as_ref()?.cola
+    }
+
+    /// Leva o que está na mão. `frame` = o instante em que o dedo está.
+    pub(super) fn seguir_no_tween(&mut self, frame: Option<f64>, embaixo: bool) {
+        let Some(mut a) = self.tw.arrasto.take() else { return };
+        if let Some(dedo) = frame {
+            let d = dedo - *a.pega.get_or_insert(dedo);
             // sempre a partir de como era: quem está preso nela não acumula arredondamento
             let mut t = a.base[a.camada].tween.clone().unwrap();
-            let f = self.com_ima(f.max(0.0)).min(a.total - 1.0);
-            let vizinhos = [a.i.checked_sub(1), Some(a.i + 1)].map(|k| k.and_then(|k| t.chaves.get(k)).map(|k| k.frame));
-            let ficou = t.mover_chave(a.i, f, FOLGA_CHAVES);
-            if (self.cam.ima || self.dentro_de_simbolo()) && ficou != f {
-                let (lo, hi) = (vizinhos[0].map_or(0.0, |f| f.floor() + 1.0), vizinhos[1].map_or(f64::MAX, |f| f.ceil() - 1.0));
-                if lo <= hi {
-                    t.mover_chave(a.i, f.clamp(lo, hi), FOLGA_CHAVES);
+            let (ima, inteiros) = (self.cam.ima, self.dentro_de_simbolo());
+            // quanto falta para o frame mais perto, se o ímã alcança
+            let falta = |f: f64| Some(f.round() - f).filter(|d| inteiros || ima && d.abs() * (super::linhas::FRAME as f64) < IMA_DA_FAIXA);
+            let gruda = |f: f64| f + falta(f).unwrap_or(0.0);
+            a.cola = None;
+            let onde = |f: f64, pediu: f64| ((f - f.round()).abs() < 1e-6 && ima && (f - pediu).abs() < 1e-6).then_some(f.round());
+            if d == 0.0 {
+                // ainda não saiu do lugar
+            } else {
+                match a.que {
+                    Pega::Chave(i) => {
+                        let f = self.com_ima((t.chaves[i].frame + d).clamp(0.0, a.total)).min(a.total);
+                        let vizinhos = [i.checked_sub(1), Some(i + 1)].map(|k| k.and_then(|k| t.chaves.get(k)).map(|k| k.frame));
+                        let ficou = t.mover_chave(i, f, FOLGA_CHAVES);
+                        if (ima || inteiros) && ficou != f {
+                            let (lo, hi) = (vizinhos[0].map_or(0.0, |f| f.floor() + 1.0), vizinhos[1].map_or(f64::MAX, |f| f.ceil() - 1.0));
+                            if lo <= hi {
+                                t.mover_chave(i, f.clamp(lo, hi), FOLGA_CHAVES);
+                            }
+                        }
+                        a.cola = onde(t.chaves[i].frame, f);
+                    }
+                    Pega::Pedaco(p) => {
+                        let v = t.pedacos().swap_remove(p);
+                        let (ini, l) = (v.ini + d, v.fim - v.ini);
+                        // gruda pelo começo ou pelo fim: o que estiver mais perto
+                        let (x, y) = (falta(ini), falta(ini + l).filter(|_| !inteiros));
+                        let pelo_fim = y.is_some_and(|y| x.is_none_or(|x| y.abs() < x.abs() - 1e-9));
+                        let quer = (ini + if pelo_fim { y } else { x }.unwrap_or(0.0)).max(0.0);
+                        let ficou = t.levar_pedaco(p, quer);
+                        a.cola = if pelo_fim { onde(ficou + l, quer + l) } else { onde(ficou, quer) };
+                    }
+                    Pega::Fim(p) => {
+                        let f = gruda(t.pedacos()[p].fim + d);
+                        a.cola = onde(t.puxar_fim(p, f, if inteiros { 1.0 } else { FOLGA_CHAVES }), f);
+                    }
+                    Pega::Comeco(p) => {
+                        let f = gruda(t.pedacos()[p].ini + d);
+                        a.cola = onde(t.puxar_comeco(p, f, if inteiros { 1.0 } else { FOLGA_CHAVES }), f);
+                    }
                 }
             }
             self.projeto.camadas[a.camada].tween = Some(t);
@@ -985,18 +1111,28 @@ impl Editor {
             return;
         }
         if self.projeto.camadas != a.base {
-            let f = self.projeto.camadas[a.camada].tween.as_ref().unwrap().chaves[a.i].frame;
             let depois = self.projeto.camadas.clone();
             self.historico.registrar(clipbook_nucleo::Mudanca::Estrutura { antes: a.base, depois });
             self.mudou_estrutura(self.agora);
-            self.ir_para_instante(f);
-            self.aviso_pendente = Some(tf!("Keyframe no frame {}. O movimento se ajustou sozinho ao novo tempo.", no_frame(f)));
+            let n = self.projeto.duracao();
+            if let Pega::Chave(i) = a.que {
+                let f = self.projeto.camadas[a.camada].tween.as_ref().unwrap().chaves[i].frame;
+                self.ir_para_instante(f);
+                self.aviso_pendente = Some(tf!("Keyframe no frame {}. O movimento se ajustou sozinho ao novo tempo.", no_frame(f)));
+            } else {
+                self.ir_para_instante(self.instante());
+                if n as f64 > a.total {
+                    self.aviso_pendente = Some(tf!("O projeto cresceu: agora tem {n} frames", n = n));
+                }
+            }
         }
     }
 
     /// A faixa da camada, como a timeline do Animate: cinza parado, roxo com seta andando, branco
     /// escondido, e uma bolinha por keyframe.
-    pub(super) fn desenhar_faixa(&self, p: &Painter, linha: Rect, c: usize, x_de: &impl Fn(f32) -> f32) {
+    ///
+    /// `abas`: com o contorno e as abas do escolhido (só na timeline aberta, onde dá para puxar).
+    pub(super) fn desenhar_faixa(&self, p: &Painter, linha: Rect, c: usize, x_de: &impl Fn(f32) -> f32, abas: bool) {
         let cam = &self.projeto.camadas[c];
         let Some(t) = &cam.tween else { return };
         let ativa = self.tween_escolhida() && c == self.camada;
@@ -1006,12 +1142,20 @@ impl Editor {
         let x = |f: f64| x_de(f as f32);
         let p = p.with_clip_rect(p.clip_rect().intersect(linha.expand2(vec2(0.0, 2.0))));
         let visivel = |a: f32, b: f32| b >= p.clip_rect().min.x && a <= p.clip_rect().max.x;
-        let todo = Rect::from_min_max(pos2(x(t.chaves[0].frame), y0), pos2(x(total).max(x(t.chaves[0].frame) + 8.0), y1));
-        p.rect_filled(todo, 5, CINZA.gamma_multiply(forca));
+        let pedacos = t.pedacos();
+        let na_mao = self.tw.arrasto.as_ref().filter(|a| a.camada == c).map(|a| a.que);
+        for (k, q) in pedacos.iter().enumerate() {
+            let r = Rect::from_min_max(pos2(x(q.ini), y0), pos2(x(q.fim).max(x(q.ini) + 3.0), y1));
+            if na_mao == Some(Pega::Pedaco(k)) {
+                p.add(egui::Shadow { offset: [0, 4], blur: 12, spread: 2, color: Color32::from_black_alpha(200) }.as_shape(r, 5));
+            }
+            p.rect_filled(r, 5, CINZA.gamma_multiply(forca));
+        }
         let atual = if ativa { self.trecho_do_tween() } else { None };
         for (k, a) in t.chaves.iter().enumerate() {
-            let b = t.chaves.get(k + 1);
-            let (xa, xb) = (x(a.frame), x(b.map_or(total, |b| b.frame)));
+            let segue = t.segue(k).is_some();
+            let ate = a.fim.unwrap_or(f64::MAX).min(t.chaves.get(k + 1).map_or(total, |b| b.frame));
+            let (xa, xb) = (x(a.frame), x(ate));
             if !visivel(xa, xb) {
                 continue;
             }
@@ -1019,7 +1163,7 @@ impl Editor {
             if a.vazio {
                 p.rect_filled(r, 0, Color32::from_gray(0xEF).gamma_multiply(forca));
                 p.line_segment([r.left_top(), r.left_bottom()], Stroke::new(1.0, Color32::from_black_alpha(60)));
-            } else if a.tween.is_some() && b.is_some_and(|b| !b.vazio) {
+            } else if a.tween.is_some() && segue {
                 p.rect_filled(r, 0, if atual == Some(k) { LILAS_CLARO } else { LILAS }.gamma_multiply(forca));
                 for q in [r.left_top(), r.right_top()] {
                     p.line_segment([q, q + vec2(0.0, r.height())], Stroke::new(1.0, Color32::from_black_alpha(60)));
@@ -1030,28 +1174,54 @@ impl Editor {
                 }
             }
         }
-        // o retângulo vazio que fecha a faixa
-        if todo.width() > 20.0 {
-            p.rect_stroke(Rect::from_min_size(pos2(todo.max.x - 11.0, meio - 6.5), vec2(7.0, 13.0)), 0, Stroke::new(1.6, Color32::from_gray(0x22)), egui::StrokeKind::Inside);
+        for q in &pedacos {
+            // o retângulo vazio que fecha o pedaço, se ele não acaba num keyframe
+            let u = &t.chaves[q.r.end - 1];
+            if x(q.fim) - x(u.frame) > 20.0 {
+                p.rect_stroke(Rect::from_min_size(pos2(x(q.fim) - 11.0, meio - 6.5), vec2(7.0, 13.0)), 0, Stroke::new(1.6, Color32::from_gray(0x22)), egui::StrokeKind::Inside);
+            }
         }
         // quem o leva, só no tempo em que vale
         let mut k = 0;
         while k < t.chaves.len() {
             let pai = t.chaves[k].i.pai;
-            let fim = (k..t.chaves.len()).find(|&j| t.chaves[j].i.pai != pai).unwrap_or(t.chaves.len());
+            let fim = (k + 1..t.chaves.len()).find(|&j| t.chaves[j].i.pai != pai || t.chaves[j - 1].fim.is_some()).unwrap_or(t.chaves.len());
             if let Some(id) = pai {
-                let (xa, xb) = (x(t.chaves[k].frame), x(t.chaves.get(fim).map_or(total, |b| b.frame)));
+                let ate = t.chaves[fim - 1].fim.unwrap_or_else(|| t.chaves.get(fim).map_or(total, |b| b.frame));
+                let (xa, xb) = (x(t.chaves[k].frame), x(ate));
                 faixa_presa(&p, xa, xb, y1, self.projeto.nome_do_sujeito(id).unwrap_or("outro"));
             }
             k = fim;
         }
-        let agora = self.instante();
-        for k in &t.chaves {
+        // o escolhido: contorno, e uma aba do lado de fora de cada ponta
+        let escolhido = match na_mao {
+            Some(Pega::Pedaco(_)) => None,
+            Some(Pega::Comeco(k) | Pega::Fim(k)) => Some(k),
+            _ => self.pedaco_escolhido().filter(|_| abas && ativa && !self.tocando),
+        };
+        if let Some(q) = escolhido.and_then(|k| pedacos.get(k)) {
+            let r = Rect::from_min_max(pos2(x(q.ini), y0), pos2(x(q.fim).max(x(q.ini) + 3.0), y1));
+            p.rect_stroke(r, 5, Stroke::new(2.0, AMBAR), egui::StrokeKind::Inside);
+            for (x0, esquerda) in [(r.min.x - ABA - 1.0, true), (r.max.x + 1.0, false)] {
+                let aba = Rect::from_min_size(pos2(x0, y0 + 4.0), vec2(ABA, y1 - y0 - 8.0));
+                let (e, d) = if esquerda { (8, 0) } else { (0, 8) };
+                p.rect_filled(aba, egui::CornerRadius { nw: e, sw: e, ne: d, se: d }, AMBAR);
+                for dx in [-2.0, 2.0] {
+                    let o = aba.center() + vec2(dx, 0.0);
+                    p.line_segment([o - vec2(0.0, 6.0), o + vec2(0.0, 6.0)], Stroke::new(2.0, PRETO));
+                }
+            }
+        }
+        // onde a agulha está de verdade: no "End" ela para um nadinha antes
+        let agora = self.instante() + clipbook_nucleo::QUASE;
+        for (j, k) in t.chaves.iter().enumerate() {
             let o = pos2(x(k.frame), meio);
             if !visivel(o.x - 12.0, o.x + 12.0) {
                 continue;
             }
-            if ativa && (k.frame - agora).abs() < 1e-3 {
+            if na_mao == Some(Pega::Chave(j)) {
+                p.circle(o, 11.0, AMBAR, Stroke::new(2.5, PRETO));
+            } else if ativa && (k.frame - agora).abs() < 1e-3 {
                 p.circle(o, 8.0, DESTAQUE, Stroke::new(2.5, PRETO));
             } else if k.vazio {
                 p.circle(o, 6.5, Color32::from_gray(0xEF), Stroke::new(2.0, PRETO));
@@ -1063,6 +1233,11 @@ impl Editor {
 
     // ------------------------------------------------------------ roteiro de teste
 
+    pub fn pedacos_teste(&self) -> String {
+        let v = self.projeto.camadas[self.camada].tween.as_ref().map_or(Vec::new(), |t| t.pedacos());
+        v.iter().map(|p| format!("[{:.2} a {:.2}, {} chaves]", p.ini, p.fim, p.r.len())).collect::<Vec<_>>().join(" ")
+    }
+
     pub fn ver_tween_teste(&self) -> String {
         let v: Vec<String> = self
             .projeto
@@ -1072,7 +1247,7 @@ impl Editor {
             .map(|(c, cam)| match &cam.tween {
                 None => format!("{}{}", if c == self.camada { "*" } else { "" }, cam.nome),
                 Some(t) => {
-                    let k: Vec<String> = t.chaves.iter().map(|k| format!("{}:({:.0},{:.0}) {:.0}°{}{}{}", no_frame(k.frame), k.i.p[0], k.i.p[1], k.i.rot, if k.tween.is_some() { "" } else { t!(" parado") }, if k.vazio { t!(" vazio") } else { "" }, if k.i.pai.is_some() { t!(" preso") } else { "" })).collect();
+                    let k: Vec<String> = t.chaves.iter().map(|k| format!("{}:({:.0},{:.0}) {:.0}°{}{}{}", no_frame(k.frame), k.i.p[0], k.i.p[1], k.i.rot, if k.tween.is_some() { "" } else { t!(" parado") }, if k.vazio { t!(" vazio") } else { "" }, if k.i.pai.is_some() { t!(" preso") } else { "" }) + &k.fim.map_or(String::new(), |f| format!(" até {}", no_frame(f)))).collect();
                     format!("{}{} [{}] {} fps", if c == self.camada { "*" } else { "" }, cam.nome, k.join(" | "), t.suavidade)
                 }
             })
@@ -1100,4 +1275,89 @@ pub(super) fn faixa_presa(p: &Painter, xa: f32, xb: f32, y: f32, nome: &str) {
 pub(super) fn contorno(p: &Painter, pts: Vec<Pos2>, cor: Color32) {
     p.add(Shape::closed_line(pts.clone(), Stroke::new(5.0, Color32::from_white_alpha(130))));
     p.add(Shape::closed_line(pts, Stroke::new(2.6, cor)));
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// 12 frames; na camada 1, um tweening de 0 a `fim`, com um keyframe em cada ponta.
+    fn com_tween(nome: &str, fim: f64) -> (Editor, usize) {
+        let tmp = std::env::temp_dir().join(format!("cb_tw_{nome}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let mut ed = crate::editor::testes::editor(&tmp);
+        let c = ed.projeto.nova_camada();
+        let d = clipbook_nucleo::Desenho::de_px(64, 48, &[200, 30, 30, 255].repeat(64 * 48));
+        let id = ed.projeto.adicionar_desenho(d);
+        ed.projeto.camadas[c].celulas = vec![clipbook_nucleo::Celula::com(id, 12)];
+        // outra camada de 12 frames, que segura a duração do projeto
+        let outra = ed.projeto.nova_camada();
+        ed.projeto.camadas[outra].celulas = vec![clipbook_nucleo::Celula::com(id, 12)];
+        ed.projeto.transformar_em_tweening(c).unwrap();
+        ed.layout = Layout::Avancado;
+        ed.projeto.camadas[c].tween.as_mut().unwrap().chaves[0].tween = Some(Tween::default());
+        let i = Instancia { p: [30.0, 0.0], ..ed.projeto.tween_em(c, 0.0).unwrap() };
+        ed.projeto.por_no_tween(c, fim, &i).unwrap();
+        ed.projeto.camadas[c].tween.as_mut().unwrap().puxar_fim(0, fim, FOLGA_CHAVES);
+        ed.escolher_camada(c);
+        (ed, c)
+    }
+
+    fn puxar(ed: &mut Editor, c: usize, que: Pega, de: f64, ate: f64) -> Vec<(f64, f64)> {
+        ed.pegar_no_tween(c, que);
+        for k in 0..=5 {
+            ed.seguir_no_tween(Some(de + (ate - de) * k as f64 / 5.0), true);
+        }
+        ed.seguir_no_tween(Some(ate), false);
+        ed.projeto.camadas[c].tween.as_ref().unwrap().pedacos().iter().map(|p| (p.ini, p.fim)).collect()
+    }
+
+    #[test]
+    fn levar_gruda_pela_ponta_mais_perto_e_um_desfazer_volta() {
+        let (mut ed, c) = com_tween("levar", 4.5);
+        // começo a 0,1 de um frame: gruda pelo começo
+        assert_eq!(puxar(&mut ed, c, Pega::Pedaco(0), 2.0, 5.1), [(3.0, 7.5)]);
+        // agora o fim é que está perto
+        assert_eq!(puxar(&mut ed, c, Pega::Pedaco(0), 2.0, 3.4), [(4.5, 9.0)]);
+        // longe dos dois, fica onde o dedo deixou
+        let v = puxar(&mut ed, c, Pega::Pedaco(0), 2.0, 2.25);
+        assert!((v[0].0 - 4.75).abs() < 1e-9, "{v:?}");
+        for _ in 0..3 {
+            ed.desfazer(0.0);
+        }
+        assert_eq!(ed.projeto.camadas[c].tween.as_ref().unwrap().pedacos()[0].ini, 0.0);
+        // sem sair do lugar, nada muda e nada entra no desfazer
+        let antes = ed.projeto.camadas.clone();
+        puxar(&mut ed, c, Pega::Pedaco(0), 2.0, 2.0);
+        assert!(ed.projeto.camadas == antes);
+    }
+
+    #[test]
+    fn esticar_alem_do_fim_faz_o_projeto_crescer() {
+        let (mut ed, c) = com_tween("esticar", 4.0);
+        assert_eq!(ed.projeto.duracao(), 12);
+        assert_eq!(puxar(&mut ed, c, Pega::Fim(0), 4.2, 14.25), [(0.0, 14.0)]);
+        assert_eq!(ed.projeto.duracao(), 14);
+        ed.desfazer(0.0);
+        assert_eq!(ed.projeto.duracao(), 12);
+        // a aba da esquerda leva o primeiro keyframe
+        assert_eq!(puxar(&mut ed, c, Pega::Comeco(0), -0.2, 1.9), [(2.0, 4.0)]);
+        assert_eq!(ed.projeto.camadas[c].tween.as_ref().unwrap().chaves[0].frame, 2.0);
+    }
+
+    #[test]
+    fn a_agulha_para_no_end_e_o_keyframe_fica_la() {
+        let (mut ed, c) = com_tween("end", 12.0);
+        ed.ir_para_instante(12.0);
+        assert!(ed.instante() > 11.999 && ed.frame == 11, "as outras camadas mostram o último frame");
+        assert!(ed.projeto.tween_em(c, ed.instante()).is_some(), "o symbol ainda está lá");
+        ed.ir_para_instante(11.0);
+        assert_eq!((ed.instante(), ed.frame), (11.0, 11));
+        assert_eq!(ed.vizinho(1), Some(12.0), "o próximo é o do End");
+        ed.ir_para_instante(6.0);
+        assert!(ed.pode_cortar_tween());
+        ed.cortar_tween_na_agulha();
+        assert_eq!(ed.projeto.camadas[c].tween.as_ref().unwrap().pedacos().len(), 2);
+        assert!(!ed.pode_cortar_tween(), "em cima do corte não há o que cortar");
+    }
 }

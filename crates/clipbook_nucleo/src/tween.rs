@@ -144,6 +144,11 @@ impl Curva {
         cubica(q[0][1], q[1][1], q[2][1], q[3][1], t)
     }
 
+    /// Só anda para a frente, sem passar do fim?
+    fn so_avanca(&self) -> bool {
+        self.d.is_empty() && self.v.iter().try_fold(0.0, |a, p| (p[1] >= a - 1e-12 && p[1] <= 1.0 + 1e-12).then_some(p[1])).is_some()
+    }
+
     /// Corta em `x` do tempo: as duas partes, juntas, dão o mesmo movimento. `d` é quanto o trecho
     /// inteiro andava.
     fn cortar(&self, x: f64, d: &[f64]) -> [Curva; 2] {
@@ -178,9 +183,10 @@ impl Curva {
         [a, b]
     }
 
+    /// As alças de um pedaço cortado podem passar um pouco de 0 e de 1 no tempo.
     fn valida(&self) -> bool {
         let x = self.v.iter().map(|p| p[0]);
-        !self.v.is_empty() && self.v.len() % 3 == 0 && self.v.len() <= 300 && self.v.iter().flatten().chain(&self.d).all(|v| v.is_finite()) && x.clone().all(|x| (-1e-6..=1.0 + 1e-6).contains(&x))
+        !self.v.is_empty() && self.v.len() % 3 == 0 && self.v.len() <= 300 && self.v.iter().flatten().chain(&self.d).all(|v| v.is_finite()) && x.clone().all(|x| (-1.0..=2.0).contains(&x))
     }
 }
 
@@ -260,6 +266,40 @@ pub struct Tween {
     /// Caminho curvo: alças a partir de cada ponta. `None` = reto.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub al: Option<[P; 2]>,
+    /// Pedaço cortado de um caminho curvo que passava do ponto e voltava.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corte: Option<Corte>,
+}
+
+/// De onde veio um pedaço cortado que não dá para escrever com duas alças: o caminho inteiro, e a
+/// parte do tempo dele que é esta. Vale enquanto ninguém mexe na velocidade nem no caminho.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Corte {
+    /// Do começo ao fim do caminho inteiro, e as alças dele.
+    pub d: P,
+    pub al: [P; 2],
+    pub pos: Curva,
+    pub x: [f64; 2],
+    /// A velocidade que este pedaço ficou mostrando.
+    pub mostra: Curva,
+}
+
+impl Corte {
+    fn em(&self, a: P, b: P, x: f64) -> P {
+        let g = |x: f64| no_caminho([0.0, 0.0], self.d, &Some(self.al), self.pos.em(mix(self.x[0], self.x[1], x)));
+        let (g0, g1, gx) = (g(0.0), g(1.0), g(x));
+        // se alguém levou uma das pontas, o caminho se ajeita aos poucos até ela
+        let falta = menos(menos(b, a), menos(g1, g0));
+        [a[0] + gx[0] - g0[0] + falta[0] * x, a[1] + gx[1] - g0[1] + falta[1] * x]
+    }
+
+    fn virar(&mut self, f: impl Fn(P) -> P) {
+        (self.d, self.al) = (f(self.d), self.al.map(&f));
+    }
+
+    fn valido(&self) -> bool {
+        self.pos.valida() && self.mostra.valida() && self.d.iter().chain(self.al.iter().flatten()).chain(&self.x).all(|v| v.is_finite()) && self.x.iter().all(|x| (0.0..=1.0).contains(x))
+    }
 }
 
 /// As partes que podem ter velocidades separadas.
@@ -277,7 +317,10 @@ impl Parte {
 
 impl Tween {
     pub fn com(c: Curva) -> Self {
-        Self { pos: c.clone(), rot: c.clone(), tam: c.clone(), cor: c, al: None }
+        Self { pos: c.clone(), rot: c.clone(), tam: c.clone(), cor: c, al: None, corte: None }
+    }
+    fn cortado(&self) -> Option<&Corte> {
+        self.corte.as_ref().filter(|c| self.al.is_none() && c.mostra == self.pos)
     }
     pub fn parte(&self, p: Parte) -> &Curva {
         match p {
@@ -301,7 +344,7 @@ impl Tween {
     }
     /// As mesmas velocidades, para outro trecho: o que só vale neste vira o mais parecido.
     pub fn velocidades(&self) -> Self {
-        let mut t = Self { al: None, ..self.clone() };
+        let mut t = Self { al: None, corte: None, ..self.clone() };
         for p in Parte::TODAS {
             if !t.parte(p).d.is_empty() {
                 *t.parte_mut(p) = Curva::default();
@@ -324,9 +367,29 @@ pub struct ChaveTween {
     /// A animação de dentro é contada a partir daqui (a pessoa escolheu os frames neste keyframe).
     #[serde(default, skip_serializing_if = "nao")]
     pub conta: bool,
+    /// O pedaço termina aqui, neste instante: depois o symbol some. Só no último keyframe de cada
+    /// pedaço (que pode estar bem em cima do fim). `None` = segue até o próximo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fim: Option<f64>,
     /// Até o próximo. `None` = fica parado e pula.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tween: Option<Tween>,
+}
+
+impl ChaveTween {
+    /// Está bem em cima do fim do pedaço dele?
+    pub fn no_fim(&self) -> bool {
+        self.fim.is_some_and(|f| f - self.frame < MESMO)
+    }
+
+    fn no_fim_em(&self, f: f64) -> bool {
+        (self.frame - f).abs() < MESMO
+    }
+
+    /// O pedaço que acaba neste keyframe já acabou em `f`?
+    pub(crate) fn acabou(&self, f: f64) -> bool {
+        self.fim.is_some_and(|x| f >= x - 1e-9)
+    }
 }
 
 fn nao(v: &bool) -> bool {
@@ -342,6 +405,19 @@ pub struct Tweening {
     pub suavidade: u8,
 }
 
+/// Um tweening da faixa: do primeiro keyframe até o fim dele.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pedaco {
+    pub ini: f64,
+    pub fim: f64,
+    /// Os keyframes dele, na lista.
+    pub r: std::ops::Range<usize>,
+}
+
+/// O fim de um frame, visto de dentro dele: a agulha no "End" para aqui, e tudo o que aparece no
+/// último frame continua aparecendo.
+pub const QUASE: f64 = 1e-6;
+
 /// Quadros por segundo do vídeo, e a cada quantos deles uma camada de 30 ou 60 anda.
 pub fn ritmo(fps: u16, suavidade: u8) -> (u32, u32) {
     let f = fps.max(1) as u32;
@@ -351,6 +427,9 @@ pub fn ritmo(fps: u16, suavidade: u8) -> (u32, u32) {
 
 /// O instante que a camada mostra no tempo `f` (frames): ela anda de degrau em degrau.
 pub fn degrau(f: f64, fps: u16, suavidade: u8) -> f64 {
+    if (1e-9..=QUASE * 1.5).contains(&(f.ceil() - f)) {
+        return f; // a agulha no fim ([`QUASE`]): um degrau antes mostraria outro lugar
+    }
     let (video, cada) = ritmo(fps, suavidade);
     let por_frame = video as f64 / fps.max(1) as f64 / cada as f64;
     (f * por_frame + 1e-6).floor() / por_frame
@@ -376,24 +455,198 @@ impl Tweening {
 
     /// Último keyframe em `f` ou antes dele.
     pub fn antes_de(&self, f: f64) -> Option<usize> {
-        self.chaves.iter().rposition(|k| k.frame <= f + 1e-9)
+        // o keyframe em cima do fim do pedaço já vale na beirinha dele
+        self.chaves.iter().rposition(|k| k.frame <= f + if k.no_fim() { MESMO } else { 1e-9 })
     }
 
+    /// O keyframe em `f`. Onde um pedaço acaba e outro começa, o do que começa, a não ser que `f`
+    /// ainda esteja antes ([`QUASE`]).
     pub fn chave_em(&self, f: f64) -> Option<usize> {
-        self.chaves.iter().position(|k| (k.frame - f).abs() < MESMO)
+        let perto = |k: &ChaveTween| (k.frame - f).abs() < MESMO;
+        self.chaves.iter().position(|k| perto(k) && k.no_fim() && f < k.frame).or_else(|| self.chaves.iter().rposition(perto))
     }
 
     /// Frames que a camada ocupa.
     pub fn duracao(&self) -> u32 {
-        self.chaves.last().map_or(0, |k| k.frame as u32 + 1)
+        let ate = |k: &ChaveTween| k.fim.filter(|_| !k.vazio).map_or(k.frame as u32 + 1, |f| (f - MESMO).ceil() as u32);
+        self.chaves.iter().map(ate).max().unwrap_or(0)
+    }
+
+    /// O keyframe para onde `i` anda: o próximo, no mesmo pedaço.
+    pub fn segue(&self, i: usize) -> Option<&ChaveTween> {
+        let (a, b) = (self.chaves.get(i)?, self.chaves.get(i + 1)?);
+        (a.fim.is_none() && !a.vazio && !b.vazio && a.i.simbolo == b.i.simbolo).then_some(b)
+    }
+
+    /// Os tweenings da camada, em ordem. Os keyframes vazios ficam de fora.
+    pub fn pedacos(&self) -> Vec<Pedaco> {
+        let mut v = Vec::new();
+        let mut i = 0;
+        while i < self.chaves.len() {
+            let de = i;
+            while self.segue(i).is_some() {
+                i += 1;
+            }
+            let u = &self.chaves[i];
+            i += 1;
+            if !u.vazio {
+                let fim = u.fim.or(self.chaves.get(i).map(|n| n.frame)).unwrap_or(u.frame.floor() + 1.0);
+                v.push(Pedaco { ini: self.chaves[de].frame, fim, r: de..i });
+            }
+        }
+        v
+    }
+
+    /// O pedaço do keyframe `k`, na lista de [`Self::pedacos`].
+    pub fn pedaco_da(&self, k: usize) -> Option<usize> {
+        self.pedacos().iter().position(|p| p.r.contains(&k))
+    }
+
+    /// O pedaço que aparece no instante `f`.
+    pub fn pedaco_em(&self, f: f64) -> Option<usize> {
+        self.pedacos().iter().position(|p| f >= p.ini - 1e-9 && f < p.fim - 1e-9)
+    }
+
+    /// Deixa a lista certa depois de mexer nela: em ordem, um keyframe por instante (dois, só onde um
+    /// pedaço acaba e outro começa), e todo pedaço com um fim. O último sem fim vai até `total`.
+    pub fn por_em_ordem(&mut self, total: f64) {
+        let fim = |k: &ChaveTween| k.fim.unwrap_or(f64::MAX);
+        self.chaves.sort_by(|a, b| a.frame.total_cmp(&b.frame).then(fim(a).total_cmp(&fim(b))));
+        let mut v: Vec<ChaveTween> = Vec::with_capacity(self.chaves.len());
+        for mut k in self.chaves.drain(..) {
+            if k.vazio {
+                k.fim = None;
+            }
+            match v.last_mut() {
+                Some(a) if (a.frame - k.frame).abs() < MESMO && !a.no_fim() => {
+                    // o vazio não vale nada em cima de outro
+                    if a.vazio && !k.vazio {
+                        *a = k;
+                    }
+                }
+                _ => v.push(k),
+            }
+        }
+        for i in 0..v.len() {
+            if v[i].vazio {
+                continue;
+            }
+            let (f, outro) = (v[i].frame, v.get(i + 1).map(|n| (n.frame, n.vazio || n.i.simbolo != v[i].i.simbolo)));
+            let sozinho = i == 0 || v[i - 1].fim.is_some() || v[i - 1].vazio;
+            let k = &mut v[i];
+            k.fim = match (k.fim, outro) {
+                (None, Some((_, false))) => None,
+                (None, Some((n, true))) => Some(n),
+                (None, None) => Some(total.max(f.floor() + 1.0)),
+                // um pedaço de um keyframe só precisa de algum tamanho
+                (Some(x), o) => Some(x.max(if sozinho { f + MESMO * 2.0 } else { f }).min(o.map_or(f64::MAX, |n| n.0))),
+            };
+        }
+        self.chaves = v;
+    }
+
+    /// Cada pedaço passa a contar a animação de dentro por si: levar um não mexe nos outros.
+    fn contar_por_pedaco(&mut self) {
+        for p in self.pedacos() {
+            let i = p.r.start;
+            if !self.chaves[i].conta {
+                let k = self.de_onde_conta(i);
+                let (toca, desde) = (k.i.clone(), k.frame as u32);
+                let n = &mut self.chaves[i];
+                n.i.tocar_como(&toca);
+                n.i.avancar((n.frame as u32).saturating_sub(desde));
+                n.conta = true;
+            }
+        }
+    }
+
+    /// O começo livre mais perto de `ini` para o pedaço `p`: dois nunca ficam um em cima do outro.
+    pub fn cabe(&self, p: usize, ini: f64) -> f64 {
+        let v = self.pedacos();
+        let l = v[p].fim - v[p].ini;
+        let (mut melhor, mut de) = (None::<f64>, 0.0);
+        for (a, b) in v.iter().enumerate().filter(|(i, _)| *i != p).map(|(_, x)| (x.ini, x.fim)).chain([(f64::MAX, f64::MAX)]) {
+            if a - de >= l - MESMO {
+                let x = ini.min(a - l).max(de);
+                if melhor.is_none_or(|m| (x - ini).abs() < (m - ini).abs()) {
+                    melhor = Some(x);
+                }
+            }
+            de = b;
+        }
+        melhor.unwrap_or(ini)
+    }
+
+    /// Os keyframes vazios cobertos por um pedaço não dizem mais nada.
+    fn sem_vazios_cobertos(&mut self) {
+        let v = self.pedacos();
+        self.chaves.retain(|k| !k.vazio || !v.iter().any(|p| k.frame > p.ini - MESMO && k.frame < p.fim - MESMO));
+    }
+
+    /// Leva o pedaço `p` inteiro para começar em `ini`, ou no lugar livre mais perto. Devolve onde
+    /// ficou.
+    pub fn levar_pedaco(&mut self, p: usize, ini: f64) -> f64 {
+        self.contar_por_pedaco();
+        let v = self.pedacos();
+        let onde = self.cabe(p, ini.max(0.0));
+        let (d, r, fim) = (onde - v[p].ini, v[p].r.clone(), v[p].fim);
+        // os fins ficam escritos antes de mudar a ordem
+        for q in &v {
+            self.chaves[q.r.end - 1].fim = Some(q.fim);
+        }
+        for k in &mut self.chaves[r.clone()] {
+            k.frame += d;
+        }
+        self.chaves[r.start].frame = onde;
+        // encostado no vizinho é encostado mesmo, sem sobrar nem faltar um nadinha
+        let ate = v.iter().map(|q| q.ini).find(|a| (a - fim - d).abs() < 2.0 * MESMO).filter(|_| d != 0.0).unwrap_or(fim + d);
+        let u = &mut self.chaves[r.end - 1];
+        (u.frame, u.fim) = (if u.no_fim_em(fim + d) { ate } else { u.frame.min(ate) }, Some(ate));
+        let meus: Vec<ChaveTween> = self.chaves.drain(r).collect();
+        self.chaves.retain(|k| !k.vazio || k.frame < onde - MESMO || k.frame > fim + d - MESMO);
+        let i = self.chaves.partition_point(|k| k.frame < onde - MESMO || (k.no_fim() && k.frame < onde + MESMO));
+        self.chaves.splice(i..i, meus);
+        onde
+    }
+
+    /// Puxa o fim do pedaço `p` até `f`. Só o fim anda; se há um keyframe bem em cima dele, vai
+    /// junto. Para no último keyframe e no pedaço vizinho. Devolve onde ficou.
+    pub fn puxar_fim(&mut self, p: usize, f: f64, folga: f64) -> f64 {
+        let v = self.pedacos();
+        let q = &v[p];
+        let u = q.r.end - 1;
+        let junto = q.r.len() > 1 && (self.chaves[u].frame - q.fim).abs() < MESMO;
+        let min = if junto { self.chaves[u - 1].frame + folga } else { self.chaves[u].frame.max(q.ini + folga) };
+        let max = v.get(p + 1).map_or(1e6, |n| n.ini);
+        let f = f.min(max).max(min);
+        self.chaves[u].fim = Some(f);
+        if junto {
+            self.chaves[u].frame = f;
+        }
+        self.sem_vazios_cobertos();
+        f
+    }
+
+    /// Puxa o começo do pedaço `p`, com o primeiro keyframe. Devolve onde ficou.
+    pub fn puxar_comeco(&mut self, p: usize, f: f64, folga: f64) -> f64 {
+        self.contar_por_pedaco();
+        let v = self.pedacos();
+        let q = &v[p];
+        let max = if q.r.len() > 1 { self.chaves[q.r.start + 1].frame } else { q.fim } - folga;
+        let min = p.checked_sub(1).map_or(0.0, |a| v[a].fim);
+        let f = f.max(min).min(max);
+        self.chaves[q.r.end - 1].fim = Some(q.fim);
+        self.chaves[q.r.start].frame = f;
+        self.sem_vazios_cobertos();
+        f
     }
 
     /// Entre `de` e `ate`, algo muda sem ser no começo de um frame?
     pub fn anda_entre(&self, de: f64, ate: f64) -> bool {
         self.chaves.iter().enumerate().any(|(i, a)| {
-            let b = self.chaves.get(i + 1);
-            let anda = a.tween.is_some() && !a.vazio && b.is_some_and(|b| !b.vazio && a.frame < ate && b.frame > de);
-            anda || a.frame > de && a.frame < ate && a.frame.fract() != 0.0
+            let anda = a.tween.is_some() && self.segue(i).is_some_and(|b| a.frame < ate && b.frame > de);
+            let quebrado = |f: f64| f > de && f < ate && f.fract() != 0.0;
+            anda || quebrado(a.frame) || a.fim.is_some_and(quebrado)
         })
     }
 
@@ -406,12 +659,28 @@ impl Tweening {
         self.chaves[..=i].iter().rposition(|k| k.conta).unwrap_or(0)
     }
 
-    /// Leva o keyframe para outro instante, sem passar dos vizinhos. Devolve onde ficou.
+    /// Leva o keyframe para outro instante, sem passar dos vizinhos. O primeiro leva o começo do
+    /// pedaço; o último pode ir até depois do fim, que vai junto. Devolve onde ficou.
     pub fn mover_chave(&mut self, i: usize, frame: f64, folga: f64) -> f64 {
-        let min = if i == 0 { 0.0 } else { self.chaves[i - 1].frame + folga };
-        let max = self.chaves.get(i + 1).map_or(f64::MAX, |k| k.frame - folga);
-        self.chaves[i].frame = frame.clamp(min, max.max(min));
-        self.chaves[i].frame
+        let com_ele = i > 0 && self.segue(i - 1).is_some();
+        let min = match i.checked_sub(1).map(|a| &self.chaves[a]) {
+            None => 0.0,
+            Some(a) if com_ele || a.vazio => a.frame + folga,
+            Some(a) => a.fim.unwrap_or(a.frame + folga),
+        };
+        let k = &self.chaves[i];
+        let sozinho = !com_ele && self.segue(i).is_none();
+        let max = match self.chaves.get(i + 1) {
+            Some(n) if k.fim.is_none() || n.vazio => n.frame - folga,
+            Some(n) => n.frame,
+            None => f64::MAX,
+        };
+        // um pedaço de um keyframe só: o fim fica, e ele não passa do fim
+        let max = if sozinho { k.fim.map_or(max, |f| max.min(f - folga)) } else { max };
+        let k = &mut self.chaves[i];
+        k.frame = frame.min(max).max(min);
+        k.fim = k.fim.map(|f| f.max(k.frame));
+        k.frame
     }
 
     /// Tira o keyframe. O último que sobra não sai.
@@ -419,6 +688,7 @@ impl Tweening {
         if self.chaves.len() < 2 || i >= self.chaves.len() {
             return false;
         }
+        let (com_antes, com_depois) = (i > 0 && self.segue(i - 1).is_some(), self.segue(i).is_some());
         let k = self.chaves.remove(i);
         if k.conta && self.chaves.get(i).is_some_and(|n| !n.conta) {
             // a animação de dentro continua contando do mesmo jeito
@@ -427,28 +697,69 @@ impl Tweening {
             n.conta = true;
             n.i.avancar((n.frame as u32).saturating_sub(k.frame as u32));
         }
-        // as alças e os pedaços cortados valiam para o trecho que acabou
-        if let Some(t) = i.checked_sub(1).and_then(|a| self.chaves[a].tween.as_mut()) {
-            *t = t.velocidades();
+        if com_depois && !com_antes && self.segue(i).is_none() && self.chaves[i].no_fim() {
+            // só sobrou o do fim: ele passa a ser o pedaço inteiro
+            self.chaves[i].frame = k.frame;
+        }
+        let Some(a) = i.checked_sub(1) else { return true };
+        if com_antes {
+            // as alças e os pedaços cortados valiam para o trecho que acabou
+            if let Some(t) = self.chaves[a].tween.as_mut() {
+                *t = t.velocidades();
+            }
+            if !com_depois {
+                self.chaves[a].fim = k.fim;
+            }
+        } else if k.vazio && self.chaves[a].fim.is_some_and(|f| (f - k.frame).abs() < MESMO) {
+            // era o vazio que cortava o pedaço em dois
+            if self.chaves.get(i).is_some_and(|n| !n.vazio && n.i.simbolo == self.chaves[a].i.simbolo) {
+                self.chaves[a].fim = None;
+            }
         }
         true
     }
 
-    /// Entraram `n` frames em `frame`.
+    /// Entraram `n` frames em `frame`. O pedaço que já tinha acabado ali não cresce.
     pub(crate) fn abrir(&mut self, frame: u32, n: u32) {
-        self.chaves.iter_mut().filter(|k| k.frame >= frame as f64 && k.frame > 0.0).for_each(|k| k.frame += n as f64);
+        let (frame, n) = (frame as f64, n as f64);
+        for k in &mut self.chaves {
+            if k.frame >= frame && k.frame > 0.0 && !(k.no_fim() && k.frame <= frame) {
+                k.frame += n;
+            }
+            k.fim = k.fim.map(|f| if f > frame { f + n } else { f });
+        }
     }
 
     /// Saíram os frames `ini..fim`.
     pub(crate) fn fechar(&mut self, ini: u32, fim: u32) {
         let n = fim.saturating_sub(ini) as f64;
         let (ini, fim) = (ini as f64, fim as f64);
-        let resto = ChaveTween { frame: ini, ..self.chaves[self.antes_de(fim - 1.0).unwrap_or(0)].clone() };
-        self.chaves.retain(|k| k.frame < ini || k.frame >= fim);
-        self.chaves.iter_mut().filter(|k| k.frame >= fim).for_each(|k| k.frame -= n);
-        if self.chaves.is_empty() {
-            self.chaves.push(resto);
+        let resto = ChaveTween { frame: ini, fim: None, ..self.chaves[self.antes_de(fim - 1.0).unwrap_or(0)].clone() };
+        let onde = |f: f64| if f >= fim { f - n } else { f.min(ini) };
+        let mut novas = Vec::new();
+        for p in self.pedacos() {
+            let (a, b) = (onde(p.ini), onde(p.fim));
+            if b - a < MESMO {
+                continue; // saiu inteiro
+            }
+            let fica = |k: &ChaveTween| k.frame < ini || k.frame >= fim || (k.no_fim() && k.frame <= ini);
+            let mut v: Vec<ChaveTween> = self.chaves[p.r.clone()].iter().filter(|k| fica(k)).cloned().collect();
+            if v.is_empty() {
+                let u = self.chaves[p.r].iter().rfind(|k| k.frame < fim).cloned();
+                v.extend(u.map(|k| ChaveTween { frame: a, ..k }));
+            }
+            v.iter_mut().for_each(|k| (k.frame, k.fim) = (onde(k.frame), None));
+            if let Some(u) = v.last_mut() {
+                u.fim = Some(b);
+            }
+            novas.extend(v);
         }
+        novas.extend(self.chaves.iter().filter(|k| k.vazio && (k.frame < ini || k.frame >= fim)).map(|k| ChaveTween { frame: onde(k.frame), ..k.clone() }));
+        if novas.is_empty() {
+            novas.push(resto);
+        }
+        self.chaves = novas;
+        self.por_em_ordem(0.0);
         self.chaves[0].conta = true;
     }
 
@@ -482,8 +793,9 @@ impl Tweening {
     pub(crate) fn arrumar(&mut self) -> bool {
         let bom = |i: &Instancia| [i.p[0], i.p[1], i.c[0], i.c[1], i.rot, i.sx, i.sy, i.inc, i.opacidade].iter().all(|v| v.is_finite());
         self.chaves.retain(|k| k.frame.is_finite() && k.frame >= 0.0 && bom(&k.i));
-        self.chaves.sort_by(|a, b| a.frame.total_cmp(&b.frame));
-        self.chaves.dedup_by(|a, b| (a.frame - b.frame).abs() < MESMO);
+        self.chaves.iter_mut().for_each(|k| k.fim = k.fim.filter(|f| f.is_finite()));
+        let ate = |k: &ChaveTween| k.fim.unwrap_or(f64::MAX);
+        self.chaves.sort_by(|a, b| a.frame.total_cmp(&b.frame).then(ate(a).total_cmp(&ate(b))));
         let Some(primeira) = self.chaves.first_mut() else { return false };
         primeira.conta = true;
         for k in &mut self.chaves {
@@ -501,6 +813,7 @@ impl Tweening {
                         *v = Curva::default();
                     }
                 }
+                t.corte = t.corte.take().filter(Corte::valido);
                 t.al = t.al.filter(|a| a.iter().flatten().all(|v| v.is_finite()));
             }
         }
@@ -548,11 +861,15 @@ fn meio(a: &Instancia, b: &Instancia, tw: &Tween, x: f64) -> Instancia {
     let quanto = |c: &Curva| if c.d.is_empty() { (c.em(x), 0.0) } else { (x, c.em(x)) };
     let ((ep, sp), (er, sr), (et, st), (ec, sc)) = (quanto(&tw.pos), quanto(&tw.rot), quanto(&tw.tam), quanto(&tw.cor));
     let soma = |c: &Curva, k: usize, s: f64| c.d.get(k).map_or(0.0, |d| d * s);
-    let p = if tw.pos.d.is_empty() { no_caminho(a.p, b.p, &tw.al, ep) } else { mix2(a.p, b.p, ep) };
+    let p = match tw.cortado() {
+        Some(c) => c.em(a.p, b.p, x),
+        None if tw.pos.d.is_empty() => no_caminho(a.p, b.p, &tw.al, ep),
+        None => mais(mix2(a.p, b.p, ep), [soma(&tw.pos, 0, sp), soma(&tw.pos, 1, sp)]),
+    };
     let formato = if a.formato == b.formato { a.formato.clone() } else { entre(a, b, &[a.p], &[et], &Giro::default()).remove(0).formato };
     let (na, nb) = (numeros_da_cor(a), numeros_da_cor(b));
     let mut i = Instancia {
-        p: [p[0] + soma(&tw.pos, 0, sp), p[1] + soma(&tw.pos, 1, sp)],
+        p,
         rot: mix(a.rot, b.rot, er) + soma(&tw.rot, 0, sr),
         sx: mix(a.sx, b.sx, et) + soma(&tw.tam, 0, st),
         sy: mix(a.sy, b.sy, et) + soma(&tw.tam, 1, st),
@@ -586,17 +903,17 @@ fn no_pai_de(camadas: &[Camada], a: &ChaveTween, b: &ChaveTween, resta: usize) -
 fn no_lugar_dele(camadas: &[Camada], t: &Tweening, f: f64, resta: usize) -> Instancia {
     let i = t.antes_de(f).unwrap_or(0);
     let a = &t.chaves[i];
-    match (&a.tween, t.chaves.get(i + 1)) {
-        (Some(tw), Some(b)) if !b.vazio && !a.vazio && b.i.simbolo == a.i.simbolo && f > a.frame => meio(&a.i, &no_pai_de(camadas, a, b, resta), tw, (f - a.frame) / (b.frame - a.frame)),
+    match (&a.tween, t.segue(i)) {
+        (Some(tw), Some(b)) if f > a.frame => meio(&a.i, &no_pai_de(camadas, a, b, resta), tw, (f - a.frame) / (b.frame - a.frame)),
         _ => a.i.clone(),
     }
 }
 
-/// O symbol da camada Tweening na cena. Antes do primeiro keyframe e depois de um vazio ele não
-/// aparece; `sempre` = dizer mesmo assim onde estaria, para levar quem está preso nele.
+/// O symbol da camada Tweening na cena. Antes do primeiro keyframe, depois de um vazio e depois do
+/// fim de um pedaço ele não aparece; `sempre` = dizer mesmo assim onde estaria, para levar quem está preso nele.
 pub(crate) fn na_cena(camadas: &[Camada], t: &Tweening, f: f64, sempre: bool, resta: usize) -> Option<Instancia> {
     let i = t.antes_de(f);
-    if !sempre && i.is_none_or(|i| t.chaves[i].vazio) {
+    if !sempre && i.is_none_or(|i| t.chaves[i].vazio || t.chaves[i].acabou(f)) {
         return None;
     }
     let i = i.unwrap_or(0);
@@ -639,7 +956,7 @@ impl Projeto {
         let nome = (n..).map(|k| format!("Tweening {k}")).find(|x| self.camadas.iter().all(|c| c.nome != *x)).unwrap();
         let mut c = Camada::nova(self.novo_id(), nome);
         let centro = [self.largura as f64 / 2.0, self.altura as f64 / 2.0];
-        c.tween = Some(Tweening { chaves: vec![ChaveTween { frame, i: Instancia::nova(0, centro), vazio: true, conta: true, tween: None }], suavidade: 60 });
+        c.tween = Some(Tweening { chaves: vec![ChaveTween { frame, i: Instancia::nova(0, centro), vazio: true, conta: true, fim: None, tween: None }], suavidade: 60 });
         let alvo = (abaixo + 1).min(self.camadas.len()).max(self.primeira_normal());
         self.camadas.insert(alvo, c);
         alvo
@@ -647,10 +964,17 @@ impl Projeto {
 
     /// Keyframe vazio em `f`: o symbol some dali até o próximo keyframe. Os de depois ficam.
     pub fn chave_vazia(&mut self, camada: usize, f: f64) -> Option<usize> {
+        if let Some(k) = self.vazia_fora_dos_pedacos(camada, f) {
+            return Some(k);
+        }
         let k = self.chave_nova(camada, f)?;
         let t = self.camadas[camada].tween.as_mut()?;
         let c = &mut t.chaves[k];
-        (c.vazio, c.tween) = (true, None);
+        let f = c.frame;
+        (c.vazio, c.tween, c.fim) = (true, None, None);
+        if k > 0 && !t.chaves[k - 1].vazio && t.chaves[k - 1].fim.is_none() {
+            t.chaves[k - 1].fim = Some(f);
+        }
         // o trecho de antes não anda até o nada
         if let Some(a) = k.checked_sub(1) {
             if let Some(tw) = t.chaves[a].tween.as_mut() {
@@ -660,22 +984,79 @@ impl Projeto {
         Some(k)
     }
 
+    /// Onde não há tweening nenhum, um keyframe vazio novo (ou o que já está ali).
+    fn vazia_fora_dos_pedacos(&mut self, camada: usize, f: f64) -> Option<usize> {
+        let t = self.camadas.get_mut(camada)?.tween.as_mut()?;
+        if let Some(k) = t.chave_em(f) {
+            return t.chaves[k].vazio.then_some(k);
+        }
+        let a = t.antes_de(f)?;
+        if !t.chaves[a].vazio && !t.chaves[a].acabou(f) {
+            return None;
+        }
+        let nova = ChaveTween { frame: f, vazio: true, conta: false, fim: None, tween: None, ..t.chaves[a].clone() };
+        t.chaves.insert(a + 1, nova);
+        Some(a + 1)
+    }
+
+    /// O keyframe vazio em `f` volta a mostrar o symbol: até o próximo pedaço, ou até o fim.
+    pub fn encher_de_novo(&mut self, camada: usize, f: f64) -> Option<usize> {
+        let total = self.duracao() as f64;
+        let k = self.vazia_fora_dos_pedacos(camada, f).or_else(|| self.chave_nova(camada, f))?;
+        let t = self.camadas[camada].tween.as_mut()?;
+        (t.chaves[k].vazio, t.chaves[k].tween) = (false, Some(Tween::default()));
+        t.por_em_ordem(total);
+        Some(k)
+    }
+
+    /// Corta em dois o tweening que está em `f`. O movimento continua exatamente o mesmo. Devolve o
+    /// primeiro keyframe do segundo.
+    pub fn cortar_tween(&mut self, camada: usize, f: f64, folga: f64) -> Option<usize> {
+        let t = self.camadas.get(camada)?.tween.as_ref()?;
+        let p = t.pedacos().into_iter().find(|p| f > p.ini + folga - 1e-9 && f < p.fim - folga + 1e-9)?;
+        let fim = p.fim;
+        let k = self.chave_nova(camada, f)?;
+        let t = self.camadas[camada].tween.as_mut()?;
+        // o primeiro termina num keyframe igual, em cima do fim dele
+        let mut ultima = t.chaves[k].clone();
+        (ultima.fim, ultima.conta) = (Some(ultima.frame), false);
+        ultima.tween = ultima.tween.map(|w| w.velocidades());
+        if t.segue(k).is_none() {
+            t.chaves[k].fim = Some(fim);
+        }
+        t.chaves.insert(k, ultima);
+        t.contar_por_pedaco();
+        Some(k + 1)
+    }
+
     /// Põe o symbol `simbolo` no keyframe em `f` (criado se preciso), no lugar em que ele foi
     /// desenhado: o centro de dentro vai para o mesmo ponto da cena. Um trecho novo, com tween.
     pub fn encher_chave(&mut self, camada: usize, f: f64, simbolo: u64) -> Option<usize> {
         let centro = self.centro_do_simbolo(simbolo);
-        let k = self.chave_nova(camada, f)?;
+        let total = self.duracao() as f64;
+        let k = match self.vazia_fora_dos_pedacos(camada, f) {
+            Some(k) => k,
+            None => self.chave_nova(camada, f)?,
+        };
         let t = self.camadas[camada].tween.as_mut()?;
         let conta = t.chaves[k].conta;
-        t.chaves[k] = ChaveTween { frame: t.chaves[k].frame, i: Instancia::nova(simbolo, centro), vazio: false, conta: conta || k == 0, tween: Some(Tween::default()) };
+        let (fim, era_vazia) = (t.chaves[k].fim, t.chaves[k].vazio);
+        t.chaves[k] = ChaveTween { frame: t.chaves[k].frame, i: Instancia::nova(simbolo, centro), vazio: false, conta: conta || k == 0, fim, tween: Some(Tween::default()) };
         // os keyframes seguintes, até o próximo vazio ou outro symbol, eram do trecho vazio
         // (só keyframes de nada): passam a mostrar este symbol, no mesmo lugar
         let mut j = k + 1;
         while j < t.chaves.len() && t.chaves[j].vazio && t.chaves[j].i.simbolo == 0 {
             let fr = t.chaves[j].frame;
-            t.chaves[j] = ChaveTween { frame: fr, i: Instancia::nova(simbolo, centro), vazio: false, conta: false, tween: Some(Tween::default()) };
+            t.chaves[j] = ChaveTween { frame: fr, i: Instancia::nova(simbolo, centro), vazio: false, conta: false, fim: None, tween: Some(Tween::default()) };
             j += 1;
         }
+        // o que já existe depois é outro tweening
+        if let Some(n) = t.chaves.get(j).filter(|n| !n.vazio).map(|n| n.frame) {
+            if j > k + 1 || (fim.is_none() && era_vazia) {
+                t.chaves[j - 1].fim = Some(n);
+            }
+        }
+        t.por_em_ordem(total);
         Some(k)
     }
 
@@ -686,6 +1067,7 @@ impl Projeto {
         if c.background || c.tweening() || c.mascara.is_some() {
             return None;
         }
+        let ate = self.duracao() as f64;
         let nome = c.nome.clone();
         let mut dentro = c.clone();
         dentro.id = self.novo_id();
@@ -697,15 +1079,16 @@ impl Projeto {
         c.celulas.clear();
         c.lacos.clear();
         c.movimentos.clear();
-        c.tween = Some(Tweening { chaves: vec![ChaveTween { frame: 0.0, i: Instancia::nova(s, centro), vazio: false, conta: true, tween: Some(Tween::default()) }], suavidade: 60 });
+        c.tween = Some(Tweening { chaves: vec![ChaveTween { frame: 0.0, i: Instancia::nova(s, centro), vazio: false, conta: true, fim: Some(ate), tween: Some(Tween::default()) }], suavidade: 60 });
         Some(s)
     }
 
     /// Camada Tweening nova acima de `abaixo`, com um keyframe em `frame`.
     pub fn nova_tweening(&mut self, abaixo: usize, i: Instancia, frame: f64) -> usize {
         let nome = self.simbolo(i.simbolo).map_or("Tweening".into(), |s| s.nome.clone());
+        let ate = (self.duracao() as f64).max(frame.floor() + 1.0);
         let mut c = Camada::nova(self.novo_id(), nome);
-        c.tween = Some(Tweening { chaves: vec![ChaveTween { frame, i: Instancia { pai: None, base: None, quem: 0, ..i }, vazio: false, conta: true, tween: Some(Tween::default()) }], suavidade: 60 });
+        c.tween = Some(Tweening { chaves: vec![ChaveTween { frame, i: Instancia { pai: None, base: None, quem: 0, ..i }, vazio: false, conta: true, fim: Some(ate), tween: Some(Tween::default()) }], suavidade: 60 });
         let alvo = (abaixo + 1).min(self.camadas.len());
         self.camadas.insert(alvo, c);
         alvo
@@ -718,10 +1101,13 @@ impl Projeto {
         if let Some(i) = t.chave_em(f) {
             return Some(i);
         }
+        // a agulha no fim ([`QUASE`]) é o fim mesmo
+        let f = if (f - f.round()).abs() < QUASE * 2.0 { f.round() } else { f };
         let resta = CORRENTE;
         let Some(i) = t.antes_de(f) else {
-            let mut n = ChaveTween { frame: f, ..t.chaves[0].clone() };
-            n.tween = (!n.vazio).then(Tween::default);
+            let segue = !t.chaves[0].vazio;
+            let mut n = ChaveTween { frame: f, fim: None, ..t.chaves[0].clone() };
+            n.tween = segue.then(Tween::default);
             let t = self.camadas[camada].tween.as_mut()?;
             t.chaves[0].conta = false;
             t.chaves.insert(0, n);
@@ -729,10 +1115,12 @@ impl Projeto {
         };
         let a = &t.chaves[i];
         let pose = no_lugar_dele(&self.camadas, t, f, resta);
-        let mut nova = ChaveTween { frame: f, i: pose, vazio: a.vazio, conta: false, tween: a.tween.clone() };
+        // depois do fim, o pedaço cresce até ali; bem em cima do fim, não precisa
+        let fim = a.fim.map(|x| if f > x + MESMO { (f.floor() + 1.0).min(t.chaves.get(i + 1).map_or(f64::MAX, |n| n.frame)) } else { x });
+        let mut nova = ChaveTween { frame: f, i: pose, vazio: a.vazio, conta: false, fim, tween: a.tween.clone() };
         let mut daqui = a.tween.clone();
-        match (&a.tween, t.chaves.get(i + 1)) {
-            (Some(tw), Some(b)) if !b.vazio => {
+        match (&a.tween, t.segue(i)) {
+            (Some(tw), Some(b)) => {
                 let x = (f - a.frame) / (b.frame - a.frame);
                 let fim = no_pai_de(&self.camadas, a, b, resta);
                 let (mut u, mut v) = (tw.clone(), tw.clone());
@@ -740,7 +1128,18 @@ impl Projeto {
                     let [c, d] = tw.parte(p).cortar(x, &andaria(p, &a.i, &fim));
                     (*u.parte_mut(p), *v.parte_mut(p)) = (c, d);
                 }
-                if let Some(al) = &tw.al {
+                let inteiro = match (tw.cortado(), &tw.al) {
+                    (Some(c), _) => Some(c.clone()),
+                    (None, Some(al)) if tw.pos.d.is_empty() && !tw.pos.so_avanca() => Some(Corte { d: menos(fim.p, a.i.p), al: *al, pos: tw.pos.clone(), x: [0.0, 1.0], mostra: Curva::default() }),
+                    _ => None,
+                };
+                (u.corte, v.corte) = (None, None);
+                if let Some(c) = inteiro {
+                    let m = mix(c.x[0], c.x[1], x);
+                    u.corte = Some(Corte { x: [c.x[0], m], mostra: u.pos.clone(), ..c.clone() });
+                    v.corte = Some(Corte { x: [m, c.x[1]], mostra: v.pos.clone(), ..c });
+                    (u.al, v.al) = (None, None);
+                } else if let Some(al) = &tw.al {
                     if !tw.pos.d.is_empty() {
                         (u.al, v.al) = (None, None);
                     } else {
@@ -768,6 +1167,7 @@ impl Projeto {
         }
         let t = self.camadas[camada].tween.as_mut()?;
         t.chaves[i].tween = daqui;
+        t.chaves[i].fim = None;
         t.chaves.insert(i + 1, nova);
         Some(i + 1)
     }
@@ -793,7 +1193,7 @@ impl Projeto {
     /// O trecho do keyframe `k` até o próximo, na cena: `n` lugares do pivô, com os das pontas.
     pub fn caminho_do_trecho(&self, camada: usize, k: usize, n: usize) -> Vec<P> {
         let Some(t) = self.camadas.get(camada).and_then(|c| c.tween.as_ref()) else { return Vec::new() };
-        let (Some(a), Some(b)) = (t.chaves.get(k), t.chaves.get(k + 1)) else { return Vec::new() };
+        let (Some(a), Some(b)) = (t.chaves.get(k), t.segue(k)) else { return Vec::new() };
         // um nada antes do fim: em cima dele já vale o keyframe seguinte
         (0..n).filter_map(|i| self.tween_sempre(camada, mix(a.frame, b.frame - 1e-7, i as f64 / (n - 1).max(1) as f64)).map(|i| i.p)).collect()
     }
@@ -801,10 +1201,13 @@ impl Projeto {
     /// Onde fica a bolinha que puxa o caminho do trecho: o meio da curva, na cena.
     pub fn meio_do_trecho(&self, camada: usize, k: usize) -> Option<P> {
         let t = self.camadas.get(camada)?.tween.as_ref()?;
-        let (a, b) = (t.chaves.get(k)?, t.chaves.get(k + 1).filter(|b| !b.vazio)?);
+        let (a, b) = (t.chaves.get(k)?, t.segue(k)?);
         let tw = a.tween.as_ref().filter(|_| !a.vazio)?;
         let fim = no_pai_de(&self.camadas, a, b, CORRENTE).p;
-        let p = tw.al.as_ref().map_or(mix2(a.i.p, fim, 0.5), |al| no_t(&curva_de(a.i.p, fim, al), 0.5));
+        let p = match tw.cortado() {
+            Some(c) => c.em(a.i.p, fim, 0.5),
+            None => tw.al.as_ref().map_or(mix2(a.i.p, fim, 0.5), |al| no_t(&curva_de(a.i.p, fim, al), 0.5)),
+        };
         Some(aplicar(&matriz_do_sujeito(&self.camadas, a.i.pai, (a.frame + b.frame) / 2.0, CORRENTE), p))
     }
 
@@ -812,7 +1215,7 @@ impl Projeto {
     pub fn puxar_trecho(&mut self, camada: usize, k: usize, m: Option<P>, folga: f64) {
         let resta = CORRENTE;
         let Some(t) = self.camadas.get(camada).and_then(|c| c.tween.as_ref()) else { return };
-        let (Some(a), Some(b)) = (t.chaves.get(k), t.chaves.get(k + 1)) else { return };
+        let (Some(a), Some(b)) = (t.chaves.get(k), t.segue(k)) else { return };
         let Some(tw) = &a.tween else { return };
         let al = m.and_then(|m| {
             // o pai no meio do trecho, que é quando a bolinha está ali
@@ -822,14 +1225,14 @@ impl Projeto {
         });
         // um pedaço de ida e volta cortado não tem caminho curvo
         let pos = if tw.pos.d.is_empty() || al.is_none() { tw.pos.clone() } else { Curva::default() };
-        let tw = Tween { al, pos, ..tw.clone() };
+        let tw = Tween { al, pos, corte: None, ..tw.clone() };
         self.camadas[camada].tween.as_mut().unwrap().chaves[k].tween = Some(tw);
     }
 
     /// Fim do trecho que começa no keyframe `k`, no lugar em que fica em relação a quem leva `k`.
     pub fn fim_do_trecho(&self, camada: usize, k: usize) -> Option<Instancia> {
         let t = self.camadas.get(camada)?.tween.as_ref()?;
-        Some(no_pai_de(&self.camadas, t.chaves.get(k)?, t.chaves.get(k + 1)?, CORRENTE))
+        Some(no_pai_de(&self.camadas, t.chaves.get(k)?, t.segue(k)?, CORRENTE))
     }
 
     /// Que partes mudam no trecho do keyframe `k` até o próximo.
@@ -860,6 +1263,7 @@ impl Projeto {
                 frame: f + k.frame - primeiro.frame,
                 vazio: k.vazio,
                 conta: false,
+                fim: k.fim.map(|x| f + x - primeiro.frame),
                 tween: k.tween.clone(),
                 i: Instancia {
                     p: mais(aqui.p, menos(k.i.p, o.p)),
@@ -873,8 +1277,16 @@ impl Projeto {
                 },
             })
             .collect();
+        let total = self.duracao() as f64;
         self.chave_nova(para, f);
         let t = self.camadas[para].tween.as_mut().unwrap();
+        // o pedaço que recebe continua depois, com o que já tinha
+        let meu = t.chave_em(f).and_then(|k| t.pedaco_da(k)).map(|p| t.pedacos().swap_remove(p));
+        let segue = meu.as_ref().is_some_and(|p| t.chaves[p.r.clone()].iter().any(|k| k.frame > fim + MESMO));
+        let mut novas = novas;
+        if let (Some(u), Some(p)) = (novas.last_mut().filter(|u| !u.vazio), &meu) {
+            u.fim = if segue { None } else { Some(p.fim.max(u.fim.unwrap_or(u.frame))) };
+        }
         let conta = t.chave_em(f).filter(|&i| t.chaves[i].conta).map(|i| t.chaves[i].i.clone());
         t.chaves.retain(|k| k.frame < f - MESMO || k.frame > fim + MESMO);
         let i = t.chaves.partition_point(|k| k.frame < f);
@@ -885,6 +1297,7 @@ impl Projeto {
             n.conta = true;
         }
         t.chaves[0].conta = true;
+        t.por_em_ordem(total);
         true
     }
 }
@@ -948,11 +1361,18 @@ pub(crate) fn mexer_chaves(velhas: &[Camada], novas: &[Camada], t: &Tweening, va
             let i = trocar_pai(novas, &Instancia { pai: None, ..w }, k.i.pai, k.frame, resta);
             let mut tween = k.tween.clone();
             if let Some(tw) = &mut tween {
+                if tw.cortado().is_none() {
+                    tw.corte = None;
+                }
                 if let (Some(al), Some(n)) = (&mut tw.al, t.chaves.get(j + 1)) {
                     *al = [alca(k.i.pai, al[0], k), alca(k.i.pai, al[1], n)];
                 }
                 if let [x, y] = tw.pos.d[..] {
                     tw.pos.d = alca(k.i.pai, [x, y], k).to_vec();
+                }
+                if let Some(c) = &mut tw.corte {
+                    c.virar(|v| alca(k.i.pai, v, k));
+                    c.mostra = tw.pos.clone();
                 }
                 if tw.tam.d.len() == 3 {
                     let z = |a: f64, b: f64| if b.abs() > 1e-12 { a / b } else { 1.0 };
@@ -970,6 +1390,7 @@ pub(crate) fn alcas_noutro_pai(camadas: &[Camada], t: &Tweening, j: usize, para:
     let resta = CORRENTE;
     let k = &t.chaves[j];
     let mut tw = k.tween.clone()?;
+    let vale = tw.cortado().is_some();
     let troca = |f: f64, v: P| {
         let m = mul(&inv(&matriz_do_sujeito(camadas, para, f, resta)).unwrap_or(NADA), &matriz_do_sujeito(camadas, k.i.pai, f, resta));
         reta(&m, v)
@@ -977,6 +1398,10 @@ pub(crate) fn alcas_noutro_pai(camadas: &[Camada], t: &Tweening, j: usize, para:
     tw.al = tw.al.zip(t.chaves.get(j + 1)).map(|(al, n)| [troca(k.frame, al[0]), troca(n.frame, al[1])]);
     if let [x, y] = tw.pos.d[..] {
         tw.pos.d = troca(k.frame, [x, y]).to_vec();
+    }
+    if let Some(c) = tw.corte.as_mut().filter(|_| vale) {
+        c.virar(|v| troca(k.frame, v));
+        c.mostra = tw.pos.clone();
     }
     Some(tw)
 }
@@ -1027,6 +1452,201 @@ mod testes {
         assert_eq!(q.camadas, p.camadas);
     }
 
+    fn mesmo_lugar(a: &Option<Instancia>, b: &Option<Instancia>) -> bool {
+        match (a, b) {
+            (Some(a), Some(b)) => {
+                let n = |i: &Instancia| [i.p[0], i.p[1], i.rot, i.sx * 100.0, i.sy * 100.0, i.inc, i.opacidade * 100.0, i.cor.brilho * 100.0];
+                n(a).iter().zip(n(b)).all(|(x, y)| (x - y).abs() < 1e-3) && a.simbolo == b.simbolo && a.modo == b.modo
+            }
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    /// O que aparece no instante: o lugar, e o quadro de dentro.
+    fn ve(p: &Projeto, c: usize, f: f64) -> (Option<Instancia>, Option<u32>) {
+        let i = p.tween_em(c, f);
+        let q = i.as_ref().map(|i| i.quadro(5, ha_quanto(p.camadas[c].tween.as_ref().unwrap(), f)));
+        (i, q)
+    }
+
+    fn iguais(p: &Projeto, q: &Projeto, c: usize, total: f64) {
+        for n in 0..(total * 7.0) as usize {
+            let f = n as f64 / 7.0;
+            let (a, b) = (ve(p, c, f), ve(q, c, f));
+            assert!(mesmo_lugar(&a.0, &b.0) && a.1 == b.1, "no {f}: {a:?} {b:?}");
+        }
+    }
+
+    fn certo(t: &Tweening) {
+        let v = t.pedacos();
+        assert!(v.iter().all(|p| p.ini >= 0.0 && p.fim > p.ini && t.chaves[p.r.end - 1].fim.is_some()), "{v:?}");
+        assert!(v.windows(2).all(|w| w[0].fim <= w[1].ini + 1e-6), "um em cima do outro: {v:?}");
+        assert!(t.chaves.windows(2).all(|w| w[0].frame <= w[1].frame), "fora de ordem");
+        let mut u = t.clone();
+        u.por_em_ordem(0.0);
+        let v = |t: &Tweening| t.chaves.iter().map(|k| (k.frame, k.fim, k.vazio)).collect::<Vec<_>>();
+        assert_eq!(v(&u), v(t), "a lista já estava certa");
+    }
+
+    #[test]
+    fn projeto_antigo_ganha_um_fim_e_aparece_igual() {
+        let mut r = Acaso(77);
+        for _ in 0..60 {
+            let mut p = r.familia();
+            if r.sim(0.5) {
+                // um keyframe vazio no meio, como na 1.0
+                p.camadas[0].tween.as_mut().unwrap().chaves[2].vazio = true;
+            }
+            let total = p.duracao();
+            let mut q = p.clone();
+            q.arrumar_simbolos();
+            assert_eq!(q.duracao(), total);
+            for c in 0..3 {
+
+                iguais(&p, &q, c, total as f64);
+                let t = q.camadas[c].tween.as_ref().unwrap();
+                certo(t);
+                assert_eq!(t.pedacos().last().unwrap().fim, total as f64);
+            }
+            // e já não cresce com o projeto
+            let fim = |p: &Projeto| p.camadas[1].tween.as_ref().unwrap().pedacos().last().unwrap().fim;
+            let outra = q.novo_id();
+            q.camadas.push(Camada { celulas: vec![Celula::vazia(total as u16 + 9)], ..Camada::nova(outra, "longa") });
+            assert_eq!((fim(&q), q.tween_em(1, total as f64 + 1.0)), (total as f64, None));
+            let mut z = q.clone();
+            z.arrumar_simbolos();
+            assert_eq!(z.camadas, q.camadas, "abrir de novo não muda nada");
+        }
+    }
+
+    #[test]
+    fn cortar_nao_muda_o_movimento() {
+        let mut r = Acaso(4242);
+        for _ in 0..60 {
+            let mut p = r.familia();
+            p.arrumar_simbolos();
+            let total = p.duracao() as f64;
+            let (mut q, mut so_chaves) = (p.clone(), p.clone());
+            for _ in 0..3 {
+                let (c, f) = (r.n(0.0, 2.99) as usize, r.n(0.5, total - 0.5));
+                let antes = q.camadas[c].tween.as_ref().unwrap().pedacos().len();
+                let Some(k) = q.cortar_tween(c, f, 0.05) else { continue };
+                so_chaves.chave_nova(c, f);
+                let t = q.camadas[c].tween.as_ref().unwrap();
+                certo(t);
+                assert_eq!(t.pedacos().len(), antes + 1);
+                assert!(t.chaves[k - 1].no_fim() && t.chaves[k].conta && t.chave_em(f) == Some(k));
+            }
+            for c in 0..3 {
+                perto("igual a pôr um keyframe", pior(&so_chaves, &q, c, 120, total - 1e-3), 1e-6);
+                perto("o mesmo movimento", pior(&p, &q, c, 120, total - 1e-3), 0.5);
+            }
+        }
+    }
+
+    #[test]
+    fn cortar_e_exato_em_todas_as_velocidades() {
+        let mut r = Acaso(31);
+        for c in 0..6 {
+            for curvo in [false, true] {
+                let mut v: Vec<f64> = (0..400)
+                    .map(|_| {
+                        let mut tw = r.tween(curvo);
+                        tw.pos = Curva::pronta(c);
+                        let mut p = cena(vec![vec![chave(0.0, r.pose(), Some(tw)), chave(10.0, r.pose(), None)]]);
+                        p.arrumar_simbolos();
+                        let mut q = p.clone();
+                        q.cortar_tween(0, r.n(0.3, 9.7), 0.05).unwrap();
+                        pior(&p, &q, 0, 100, 10.0)
+                    })
+                    .collect();
+                v.sort_by(f64::total_cmp);
+                perto(PRONTAS[c], v[399], 0.1);
+            }
+        }
+    }
+
+    #[test]
+    fn levar_esticar_e_mover_nunca_sobrepoem() {
+        let mut r = Acaso(991);
+        for _ in 0..60 {
+            let mut p = cena(vec![r.chaves(true, 6, 0.2)]);
+            p.arrumar_simbolos();
+            for _ in 0..25 {
+                let total = p.duracao() as f64;
+                let t = p.camadas[0].tween.as_mut().unwrap();
+                let v = t.pedacos();
+                let k = r.n(0.0, v.len() as f64 - 0.01) as usize;
+                match r.n(0.0, 7.99) as usize {
+                    0 | 1 => {
+                        p.cortar_tween(0, r.n(0.0, total), 0.05);
+                    }
+                    2 | 3 => {
+                        let onde = r.n(-3.0, total + 5.0);
+                        let meio = r.n(0.0, v[k].fim - v[k].ini - 1e-3);
+                        let antes = ve(&p, 0, v[k].ini + meio).0;
+                        let t = p.camadas[0].tween.as_mut().unwrap();
+                        let ficou = t.levar_pedaco(k, onde);
+                        let q = t.pedaco_em(ficou).unwrap();
+                        assert!((t.pedacos()[q].fim - ficou - (v[k].fim - v[k].ini)).abs() < 1e-6, "o tamanho é o mesmo");
+                        assert!(mesmo_lugar(&antes, &ve(&p, 0, ficou + meio).0), "o movimento vai junto");
+                    }
+                    4 => {
+                        t.puxar_fim(k, r.n(0.0, total + 4.0), 0.05);
+                    }
+                    5 => {
+                        t.puxar_comeco(k, r.n(-2.0, total), 0.05);
+                    }
+                    6 => {
+                        let i = r.n(0.0, t.chaves.len() as f64 - 0.01) as usize;
+                        t.mover_chave(i, r.n(-1.0, total + 2.0), 0.05);
+                    }
+                    _ => {
+                        let i = r.n(0.0, t.chaves.len() as f64 - 0.01) as usize;
+                        if v.len() > 1 || v[0].r.len() > 2 { t.tirar_chave(i); }
+                    }
+                }
+                certo(p.camadas[0].tween.as_ref().unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn puxar_o_fim_para_no_ultimo_keyframe_e_o_projeto_cresce() {
+        let mut r = Acaso(5);
+        let mut p = cena(vec![vec![chave(0.0, r.pose(), Some(Tween::default())), chave(3.0, r.pose(), None)]]);
+        p.camadas[0].tween.as_mut().unwrap().por_em_ordem(8.0);
+        let t = p.camadas[0].tween.as_mut().unwrap();
+        assert_eq!(t.puxar_fim(0, 1.0, 0.05), 3.0, "para no último keyframe");
+        assert_eq!((t.puxar_fim(0, 6.0, 0.05), t.chaves[1].frame), (6.0, 6.0), "em cima do fim, ele vai junto");
+        t.mover_chave(1, 4.0, 0.05);
+        assert_eq!((t.puxar_fim(0, 12.0, 0.05), t.chaves[1].frame, t.duracao()), (12.0, 4.0, 12));
+        assert_eq!(p.duracao(), 12);
+        // o End: um keyframe bem no fim, sem um frame a mais
+        let k = p.chave_nova(0, 12.0 - QUASE).unwrap();
+        let t = p.camadas[0].tween.as_mut().unwrap();
+        assert_eq!((t.chaves[k].frame, t.chaves[k].no_fim(), t.duracao(), t.antes_de(12.0 - QUASE)), (12.0, true, 12, Some(k)));
+        t.chaves[k].i.p = [7.0, 7.0];
+        assert_eq!(p.tween_em(0, 12.0 - QUASE).unwrap().p, [7.0, 7.0]);
+        assert_eq!((p.tween_em(0, 12.0), degrau(12.0 - QUASE, 12, 60)), (None, 12.0 - QUASE));
+        // frames no fim do projeto não esticam; no meio, sim; e apagar encolhe
+        let t = p.camadas[0].tween.as_mut().unwrap();
+        t.abrir(12, 1);
+        assert_eq!(t.duracao(), 12);
+        t.abrir(5, 2);
+        assert_eq!((t.duracao(), t.chaves[k].frame), (14, 14.0));
+        t.fechar(5, 7);
+        assert_eq!((t.duracao(), t.chaves[k].frame), (12, 12.0));
+        t.fechar(11, 12);
+        assert_eq!((t.duracao(), t.chaves.len(), t.chaves[k].frame), (11, 3, 11.0));
+        certo(t);
+        // keyframe depois do fim: o tweening cresce até ali
+        p.chave_nova(0, 13.5);
+        assert_eq!(p.duracao(), 14);
+        certo(p.camadas[0].tween.as_ref().unwrap());
+    }
+
     /// "Transformar em Tweening": a camada vira um symbol que toca igual, no mesmo lugar.
     #[test]
     fn transformar_camada_em_tweening() {
@@ -1067,7 +1687,7 @@ mod testes {
         }
         fn tween(&mut self, curvo: bool) -> Tween {
             let al = curvo.then(|| std::array::from_fn(|_| std::array::from_fn(|_| self.n(-600.0, 600.0))));
-            Tween { pos: self.curva(), rot: self.curva(), tam: self.curva(), cor: self.curva(), al }
+            Tween { pos: self.curva(), rot: self.curva(), tam: self.curva(), cor: self.curva(), al, corte: None }
         }
         fn chaves(&mut self, curvo: bool, n: usize, para: f64) -> Vec<ChaveTween> {
             let mut f = 0.0;
@@ -1107,7 +1727,7 @@ mod testes {
     }
 
     fn chave(frame: f64, i: Instancia, tween: Option<Tween>) -> ChaveTween {
-        ChaveTween { frame, i, vazio: false, conta: frame == 0.0, tween }
+        ChaveTween { frame, i, vazio: false, conta: frame == 0.0, fim: None, tween }
     }
 
     /// Uma camada Tweening para cada lista, de um symbol de 5 frames.
@@ -1192,7 +1812,7 @@ mod testes {
         // Passa e Quica, cortados três vezes
         for _ in 0..1500 {
             let mut v = || Curva::pronta(if r.sim(0.5) { 4 } else { 5 });
-            let tw = Tween { pos: v(), rot: v(), tam: v(), cor: v(), al: None };
+            let tw = Tween { pos: v(), rot: v(), tam: v(), cor: v(), al: None, corte: None };
             let a = cena(vec![vec![chave(0.0, r.pose(), Some(tw)), chave(10.0, r.pose(), None)]]);
             let mut b = a.clone();
             for _ in 0..3 {
@@ -1474,7 +2094,8 @@ mod testes {
         q.camadas = serde_json::from_str(&j).unwrap();
         assert!((0..3).all(|c| pior(&p, &q, c, 50, 25.0) < 1e-6) && p.usa_formato_5());
         assert_eq!(q.arrumar_simbolos(), 0);
-        assert!((0..3).all(|c| pior(&p, &q, c, 50, 25.0) < 1e-6));
+        let ate = (p.duracao() as f64 - 1e-3).min(25.0);
+        assert!((0..3).all(|c| pior(&p, &q, c, 50, ate) < 1e-6));
         // 1.0: apagar o symbol deixa as camadas Tweening dele vazias, prontas para outro
         let s = q.simbolos[0].id;
         let n = q.camadas.len();

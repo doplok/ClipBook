@@ -16,7 +16,9 @@
 ## Features
 
 **Draw**
-- Brush with stabilizer and finger pressure, eraser, fill, text and ruler
+- Four brushes: Brush, Pencil, Airbrush and Textured, each with its own settings
+- An eraser with the same four types
+- Stabilizer, finger pressure, fill, text and ruler
 - Lasso to move, rotate, stretch, warp and change perspective
 - Layers with opacity, blend modes and masks
 - Onion skin and up to 40x zoom
@@ -26,6 +28,8 @@
 - Loops, and frames that last as long as you want
 - Inbetween: draw the path and the app creates the frames in between
 - Tweening layers at 30 or 60 fps, with a speed graph
+- Move, split and stretch tweens right on the timeline
+- Axis lock to drag only sideways, or only up and down
 - Camera with position, zoom and rotation, at your project's fps, 30 or 60
 
 **Symbols**

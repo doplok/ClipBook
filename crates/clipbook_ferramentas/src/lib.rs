@@ -10,13 +10,16 @@ mod mascara;
 mod pivo;
 mod regua;
 mod selecao;
+mod textura;
 mod texto;
+mod tipos;
 
 pub use balde::{preencher, OpcoesBalde};
 pub use dedo::{risco_exemplo, PressaoDedo, TipoPressao};
 pub use pivo::{Alca, Moldura, ALCAS, MAIOR, MENOR};
 pub use regua::{FormaRegua, Regua};
 pub use selecao::{levantar, mascara_laco, Deformacao, EstadoDaSelecao, Flutuante};
+pub use tipos::{amostra, TipoPincel, TIPOS};
 pub use texto::{rasterizar, Alinhamento, FonteTexto, OpcoesTexto};
 
 use clipbook_nucleo::{misturar, Desenho, Retangulo};
@@ -31,6 +34,7 @@ pub enum Modo {
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct OpcoesPincel {
+    pub tipo: TipoPincel,
     /// Diâmetro em pixels do canvas.
     pub tamanho: f32,
     /// 0.0 a 1.0
@@ -44,6 +48,10 @@ pub struct OpcoesPincel {
     pub pressao_no_tamanho: bool,
     /// Pressão simulada pela velocidade do dedo (ver [`PressaoDedo`]).
     pub pressao_dedo: bool,
+    /// Força da pressão por dedo deste pincel, 0 a 90 (%). `None`: a das Configurações.
+    pub forca_dedo: Option<u8>,
+    /// O ajuste próprio do tipo, 0 a 1: o grão do lápis, o fluxo do airbrush, a textura.
+    pub especial: f32,
     pub cor: [u8; 4],
     /// Borda dura, sem antisserrilhado (pixels secos, estilo pixel art).
     pub borda_dura: bool,
@@ -51,7 +59,7 @@ pub struct OpcoesPincel {
 
 impl Default for OpcoesPincel {
     fn default() -> Self {
-        Self { tamanho: 6.0, opacidade: 1.0, dureza: 1.0, estabilizador: 0, pressao_no_tamanho: true, pressao_dedo: false, cor: [20, 20, 20, 255], borda_dura: false }
+        Self { tipo: TipoPincel::Pincel, tamanho: 6.0, opacidade: 1.0, dureza: 1.0, estabilizador: 0, pressao_no_tamanho: true, pressao_dedo: false, forca_dedo: None, especial: 0.7, cor: [20, 20, 20, 255], borda_dura: false }
     }
 }
 
@@ -62,6 +70,11 @@ pub struct Traco {
     /// Onde dá para desenhar.
     area: Retangulo,
     mascara: Mascara,
+    /// A tinta do airbrush, que soma.
+    nevoa: Mascara<u16>,
+    /// Quanto o traço já andou (px), para o pincel seco ir falhando.
+    andou: f32,
+    spray: Option<tipos::Spray>,
     /// Região já tocada pelo traço inteiro.
     pub ret: Retangulo,
     /// Região alterada desde a última chamada a [`Traco::tirar_sujo`].
@@ -91,6 +104,9 @@ impl Traco {
             opcoes,
             area,
             mascara: Mascara::default(),
+            nevoa: Mascara::default(),
+            andou: 0.0,
+            spray: None,
             ret: Retangulo::default(),
             sujo: Retangulo::default(),
             ultimo: None,
@@ -104,21 +120,29 @@ impl Traco {
     /// Liga a pressão por dedo. `dp`: quantos dp da tela vale um pixel do canvas.
     /// Depois disso, os pontos entram por [`Traco::quadro_dedo`].
     pub fn com_dedo(mut self, cfg: PressaoDedo, dp: f32) -> Self {
+        let cfg = PressaoDedo { intensidade: self.opcoes.forca_dedo.unwrap_or(cfg.intensidade), ..cfg };
+        if self.opcoes.tipo == TipoPincel::Airbrush {
+            self.spray = Some(tipos::Spray::novo(cfg.intensidade));
+            return self;
+        }
         self.dedo = Some(TracoDedo { din: dedo::Dinamica::nova(cfg, dp), firmes: 0, mascara: Mascara::default(), ret: Retangulo::default() });
         self
     }
 
     pub fn usa_dedo(&self) -> bool {
-        self.dedo.is_some()
+        self.dedo.is_some() || self.spray.is_some()
     }
 
     /// A ponta ainda muda com o dedo parado: a tela precisa continuar desenhando.
     pub fn ponta_viva(&self) -> bool {
-        self.dedo.as_ref().is_some_and(|d| d.din.viva())
+        self.spray.is_some() || self.dedo.as_ref().is_some_and(|d| d.din.viva())
     }
 
     /// Pontos que chegaram num quadro do app (canvas), na hora `t` (ms).
     pub fn quadro_dedo(&mut self, pontos: &[(f32, f32)], t: f32, soltou: bool) {
+        if self.spray.is_some() {
+            return self.borrifar(pontos, t, soltou);
+        }
         let Some(mut d) = self.dedo.take() else { return };
         let pontos: Vec<_> = pontos.iter().map(|&(x, y)| self.suavizar(x, y)).collect();
         d.din.quadro(&pontos, t, soltou);
@@ -157,7 +181,9 @@ impl Traco {
         let base = self.opcoes.tamanho.max(1.0) / 2.0;
         let comp = (c.x - a.x).hypot(c.y - a.y) + (b.x - c.x).hypot(b.y - c.y);
         let maior = base * a.l.max(c.l).max(b.l);
-        let n = (comp / (maior * 0.2).max(0.5)).ceil().max(1.0) as usize;
+        let tipo = self.opcoes.tipo;
+        let passo = if tipo == TipoPincel::Pincel { (maior * 0.2).max(0.5) } else { tipo.passo(base) };
+        let n = (comp / passo).ceil().max(1.0) as usize;
         let mascara = match ponta {
             Some(m) => m,
             None => &mut self.mascara,
@@ -165,8 +191,15 @@ impl Traco {
         let mut ret = Retangulo::default();
         for k in 0..=n {
             let p = dedo::Ponto::curva(&a, &c, &b, k as f32 / n as f32);
-            let r = base * din.largura(&p);
-            if r >= 0.2 {
+            let l = din.largura(&p);
+            let r = base * l;
+            if tipo != TipoPincel::Pincel {
+                if l > 0.02 {
+                    let (t, u) = (k as f32 / n as f32, 1.0 - k as f32 / n as f32);
+                    let dir = (u * (c.x - a.x) + t * (b.x - c.x), u * (c.y - a.y) + t * (b.y - c.y));
+                    ret = ret.uniao(&tipos::carimbar(mascara, &self.area, &self.opcoes, &tipos::Ponta { x: p.x, y: p.y, p: l, dir, s: p.s / din.dp }));
+                }
+            } else if r >= 0.2 {
                 ret = ret.uniao(&carimbar(mascara, &self.area, &self.opcoes, p.x, p.y, r));
             }
         }
@@ -185,7 +218,11 @@ impl Traco {
     }
 
     pub fn cobertura(&self, x: i32, y: i32) -> u8 {
-        self.mascara.em(x, y).max(self.dedo.as_ref().map_or(0, |d| d.mascara.em(x, y)))
+        if self.opcoes.tipo == TipoPincel::Airbrush {
+            return tipos::nevoa(self.nevoa.em(x, y), x, y);
+        }
+        let m = self.mascara.em(x, y).max(self.dedo.as_ref().map_or(0, |d| d.mascara.em(x, y)));
+        tipos::no_papel(&self.opcoes, m, x, y)
     }
 
     pub fn tirar_sujo(&mut self) -> Retangulo {
@@ -203,7 +240,10 @@ impl Traco {
         let novo = (sx, sy, p);
         match self.curva.as_slice() {
             [] => {
-                self.carimbo(sx, sy, p);
+                // o pincel seco espera saber para onde o traço vai
+                if self.opcoes.tipo != TipoPincel::Texturizado {
+                    self.carimbo(sx, sy, p, (1.0, 0.0));
+                }
                 self.ultimo = Some(novo);
                 self.curva.push(novo);
             }
@@ -240,6 +280,8 @@ impl Traco {
         if let Some(&ult) = self.curva.last() {
             if self.curva.len() == 2 {
                 self.linha_ate(ult);
+            } else if self.opcoes.tipo == TipoPincel::Texturizado {
+                self.carimbo(ult.0, ult.1, ult.2, (1.0, 0.0));
             }
         }
         self.curva.clear();
@@ -248,7 +290,7 @@ impl Traco {
     /// Carimbos em linha reta (curta) da última posição até `alvo`.
     fn linha_ate(&mut self, (sx, sy, p): (f32, f32, f32)) {
         let Some((lx, ly, lp)) = self.ultimo else {
-            self.carimbo(sx, sy, p);
+            self.carimbo(sx, sy, p, (1.0, 0.0));
             self.ultimo = Some((sx, sy, p));
             return;
         };
@@ -256,13 +298,17 @@ impl Traco {
         if dist <= 0.0 {
             return;
         }
-        let passo = (self.raio(p.max(lp)) * 0.25).max(0.5);
+        let tipo = self.opcoes.tipo;
+        let passo = if tipo == TipoPincel::Pincel { (self.raio(p.max(lp)) * 0.25).max(0.5) } else { tipo.passo(self.opcoes.tamanho.max(1.0) / 2.0) };
+        let andou = self.andou;
         let mut t = passo - self.resto;
         while t <= dist {
             let f = t / dist;
-            self.carimbo(lx + (sx - lx) * f, ly + (sy - ly) * f, lp + (p - lp) * f);
+            self.andou = andou + t;
+            self.carimbo(lx + (sx - lx) * f, ly + (sy - ly) * f, lp + (p - lp) * f, (sx - lx, sy - ly));
             t += passo;
         }
+        self.andou = andou + dist;
         self.resto = dist - (t - passo);
         self.ultimo = Some((sx, sy, p));
     }
@@ -272,9 +318,15 @@ impl Traco {
         if self.opcoes.pressao_no_tamanho { (base * (0.35 + 0.65 * pressao)).max(0.5) } else { base }
     }
 
-    fn carimbo(&mut self, cx: f32, cy: f32, pressao: f32) {
-        let r = self.raio(pressao);
-        let r = carimbar(&mut self.mascara, &self.area, &self.opcoes, cx, cy, r);
+    fn carimbo(&mut self, cx: f32, cy: f32, pressao: f32, dir: (f32, f32)) {
+        let o = self.opcoes;
+        let pressao = if o.pressao_no_tamanho || o.tipo == TipoPincel::Pincel { pressao } else { o.tipo.sem_pressao() };
+        let raio = self.raio(pressao);
+        let r = match o.tipo {
+            TipoPincel::Pincel => carimbar(&mut self.mascara, &self.area, &o, cx, cy, raio),
+            TipoPincel::Airbrush => tipos::soprar(&mut self.nevoa, &self.area, cx, cy, o.tamanho.max(1.0) / 2.0, o.especial * tipos::POR_BOLINHA * pressao),
+            _ => tipos::carimbar(&mut self.mascara, &self.area, &o, &tipos::Ponta { x: cx, y: cy, p: pressao, dir, s: self.andou }),
+        };
         self.ret = self.ret.uniao(&r);
         self.sujo = self.sujo.uniao(&r);
     }
@@ -298,7 +350,7 @@ impl Traco {
             self.mascara.juntar(&t.mascara);
             self.ret = self.ret.uniao(&t.ret);
         }
-        !self.mascara.vazia()
+        !self.mascara.vazia() || !self.nevoa.vazia()
     }
 
     /// Região que o traço já tocou, com a ponta que ainda muda.
@@ -312,17 +364,29 @@ impl Traco {
         if self.ret.vazio() {
             return None;
         }
-        for (q, m) in self.mascara.cheios() {
-            d.editar(&q.cortar(&self.ret), |x, y, px| {
-                let i = ((y - q.y0) * q.largura() as i32 + x - q.x0) as usize;
-                for (p, &c) in px.chunks_exact_mut(4).zip(&m[i..]) {
-                    if c > 0 {
-                        aplicar_px(p, self.modo, &self.opcoes, c);
-                    }
-                }
-            });
+        if self.opcoes.tipo == TipoPincel::Airbrush {
+            for (q, m) in self.nevoa.cheios() {
+                self.passar(d, &q, |i, x, y| tipos::nevoa(m[i], x, y));
+            }
+        } else {
+            for (q, m) in self.mascara.cheios() {
+                self.passar(d, &q, |i, x, y| tipos::no_papel(&self.opcoes, m[i], x, y));
+            }
         }
         Some(self.ret)
+    }
+
+    /// Aplica um bloco da máscara. `c(i, x, y)` = a cobertura do pixel.
+    fn passar(&self, d: &mut Desenho, q: &Retangulo, c: impl Fn(usize, i32, i32) -> u8) {
+        d.editar(&q.cortar(&self.ret), |x, y, px| {
+            let i = ((y - q.y0) * q.largura() as i32 + x - q.x0) as usize;
+            for (k, p) in px.chunks_exact_mut(4).enumerate() {
+                let c = c(i + k, x + k as i32, y);
+                if c > 0 {
+                    aplicar_px(p, self.modo, &self.opcoes, c);
+                }
+            }
+        });
     }
 }
 

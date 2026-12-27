@@ -37,7 +37,7 @@ pub use movimento::{
 };
 pub use mascara::{mascara_de, ver as matriz_da_camera, Distancia, Mascara};
 pub use prender::{aplicar, inv, mul, celula_viva, celula_viva_em, depende};
-pub use tween::{degrau, no_caminho, ritmo, ChaveTween, Curva, Mexida, Parte, Tween, Tweening, MAX_TWEENINGS, PRONTAS};
+pub use tween::{degrau, no_caminho, ritmo, ChaveTween, Curva, Mexida, Parte, Pedaco, Tween, Tweening, MAX_TWEENINGS, PRONTAS, QUASE};
 pub use simbolo::{cantos, entre, forma, homografia, sem_dobra, unir, Caixa, Formato, Giro, Instancia, Lado, ModoSimbolo, Simbolo, MALHA, MAX_NIVEIS};
 pub use historico::{Efeito, Historico, Mudanca};
 pub use trechos::{arquivos_usados, dividir_audio, lugar_livre, pode_dividir_audio, sobrepor, MAX_ARQUIVOS_AUDIO, MAX_TRECHOS, TRECHO_MIN};

@@ -46,6 +46,8 @@ enum Pega {
 struct ArrastoChave {
     i: usize,
     base: Camera,
+    /// Onde o dedo pegou, em frames.
+    pega: Option<f64>,
 }
 
 enum Balao {
@@ -265,20 +267,26 @@ impl Editor {
         } else {
             return None;
         };
-        let mut v = chaves.into_iter().filter(|&f| f < self.projeto.duracao() as f64);
+        let mut v = chaves.into_iter().filter(|&f| f < self.projeto.duracao() as f64 + if self.cam.escolhida { 0.0 } else { 1e-3 });
         if lado < 0 { v.rfind(|&f| f < aqui - 1e-3) } else { v.find(|&f| f > aqui + 1e-3) }
     }
 
-    /// Para em qualquer instante. Com uma camada escolhida, no frame dele.
-    /// Até onde a agulha vai. O movimento de um symbol termina no começo do último frame.
+    /// Até onde a agulha vai: na Tweening, até o fim do último frame (o "End").
     pub(super) fn ultimo_instante(&self) -> f64 {
         let total = self.projeto.duracao() as f64;
-        if self.tween_escolhida() { total - 1.0 } else { total - 0.01 }
+        if !self.tween_escolhida() {
+            total - 0.01
+        } else if self.dentro_de_simbolo() {
+            total - 1.0
+        } else {
+            total - clipbook_nucleo::QUASE
+        }
     }
 
+    /// Para em qualquer instante. Com uma camada escolhida, no frame dele.
     pub(super) fn ir_para_instante(&mut self, t: f64) {
         let t = t.clamp(0.0, self.ultimo_instante());
-        let f = (t + 1e-6).floor();
+        let f = (t + 1e-6).floor().min(self.projeto.duracao() as f64 - 1.0);
         self.ir_para(f as u32);
         if self.agulha_livre() {
             self.fracao = (t - f).max(0.0);
@@ -905,13 +913,15 @@ impl Editor {
     pub(super) fn pegar_chave(&mut self, i: usize) {
         self.escolher_camera();
         self.cam.balao = None;
-        self.cam.arrasto = self.projeto.camera.clone().map(|base| ArrastoChave { i, base });
+        self.cam.arrasto = self.projeto.camera.clone().map(|base| ArrastoChave { i, base, pega: None });
     }
 
     /// Leva o keyframe embaixo do dedo. `frame` = o instante em que o dedo está.
     pub(super) fn seguir_chave(&mut self, frame: Option<f64>, embaixo: bool) {
-        let Some(a) = self.cam.arrasto.take() else { return };
-        if let Some(f) = frame {
+        let Some(mut a) = self.cam.arrasto.take() else { return };
+        if let Some(dedo) = frame {
+            // o dedo pode ter pego do lado: o keyframe anda o tanto que o dedo anda
+            let f = a.base.chaves[a.i].frame + dedo - *a.pega.get_or_insert(dedo);
             let mut c = a.base.clone();
             let t = self.com_ima(f.max(0.0)).min(self.projeto.duracao() as f64 - 1.0);
             let vizinhos = [a.i.checked_sub(1), Some(a.i + 1)].map(|k| k.and_then(|k| c.chaves.get(k)).map(|k| k.frame));
@@ -1177,7 +1187,8 @@ mod testes {
         ed.ir_para(4);
         ed.mudar_pose(pose(150.0, 50.0, 1.0, 0.0));
         ed.pegar_chave(1);
-        for f in [5.0, 8.0, 30.0, 9.1] {
+        // o dedo pega um pouco do lado: o keyframe anda o tanto que o dedo anda
+        for f in [4.2, 5.2, 8.2, 30.2, 9.3] {
             ed.seguir_chave(Some(f), true);
         }
         ed.seguir_chave(None, false);

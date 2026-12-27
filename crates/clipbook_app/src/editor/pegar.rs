@@ -10,6 +10,8 @@ use crate::tema::*;
 
 /// Tempo parado em cima de um frame até ele sair do lugar.
 pub(super) const SEGURAR_E_PEGAR: f64 = 1.1;
+/// Nos keyframes e nos tweenings, que são pequenos e se movem o tempo todo, é mais curto.
+pub(super) const SEGURAR_NO_TWEEN: f64 = 0.4;
 /// Andar mais que isto antes é rolar a timeline.
 pub(super) const PARADO: f32 = 7.0;
 const CRESCE: f32 = 1.28;
@@ -25,6 +27,13 @@ pub(super) fn toque_sem_limite(ctx: &egui::Context, sem: bool) {
     if ctx.options(|o| o.input_options.max_click_duration) != limite {
         ctx.options_mut(|o| o.input_options.max_click_duration = limite);
     }
+}
+
+/// Quanto a fita anda sozinha com o dedo perto de uma beira da `area`, neste quadro.
+pub(super) fn anda_na_beira(dedo: Option<Pos2>, area: Rect, dt: f32) -> f32 {
+    let Some(p) = dedo else { return 0.0 };
+    let k = if p.x > area.max.x - BEIRA { (p.x - area.max.x + BEIRA) / BEIRA } else if p.x < area.min.x + BEIRA { (p.x - area.min.x - BEIRA) / BEIRA } else { 0.0 };
+    k.clamp(-1.0, 1.0) * 420.0 * dt
 }
 
 pub(super) struct BlocoNaMao {

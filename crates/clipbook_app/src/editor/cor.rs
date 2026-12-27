@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, ecolor::Hsva, pos2, vec2, Align2, Color32, CornerRadius, FontId, Id, Mesh, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui};
 
-use super::{Acao, Editor, Ferramenta};
+use super::{Editor, Ferramenta};
 use crate::icones::{self, Icone};
 use crate::tema::*;
 
@@ -147,11 +147,10 @@ impl Editor {
     }
 
     /// Barra vertical no canto do canvas com o essencial da ferramenta.
-    pub(super) fn barra_rapida(&mut self, ctx: &egui::Context) -> Option<Acao> {
+    pub(super) fn barra_rapida(&mut self, ctx: &egui::Context) {
         if !matches!(self.ferramenta, Ferramenta::Pincel | Ferramenta::Borracha | Ferramenta::Balde) {
-            return None;
+            return;
         }
-        let mut acao = None;
         let area = self.area_canvas;
         let agora = ctx.input(|i| i.time);
         if self.barra_usada_em < 0.0 {
@@ -197,7 +196,7 @@ impl Editor {
                 self.barra_usada_em = agora;
             }
             if fora >= 1.0 {
-                return None;
+                return;
             }
         }
         let desloca = -(LARGURA_BARRA + 14.0) * fora;
@@ -211,18 +210,19 @@ impl Editor {
                     ui.set_width(LARGURA_BARRA);
                     ui.spacing_mut().item_spacing.y = 6.0;
                     ui.vertical_centered(|ui| {
-                        // Tipo de pincel: ainda só um (os outros vêm depois).
+                        // Tipo de pincel (ou de borracha): abre os quatro.
                         if self.ferramenta != Ferramenta::Balde {
-                            let icone = if self.ferramenta == Ferramenta::Borracha { Icone::Borracha } else { Icone::Pincel };
-                            let r = icones::botao(ui, icone, 44.0, TEXTO, true);
+                            let icone = super::tipos_pincel::icone(self.tinta().tipo);
+                            let r = icones::botao(ui, icone, 44.0, if self.tipos_abertos { DESTAQUE } else { TEXTO }, true);
+                            super::menu::marcar_lugar(ui, "tipo de pincel", r.rect.center());
                             let seta = r.rect.right_bottom() - vec2(9.0, 9.0);
                             ui.painter().add(Shape::convex_polygon(vec![seta + vec2(4.0, -4.0), seta + vec2(4.0, 4.0), seta + vec2(-4.0, 4.0)], TEXTO_FRACO, Stroke::NONE));
                             if r.clicked() {
-                                acao = Some(Acao::Aviso(t!("Novos tipos de pincel chegam em breve").into()));
+                                (self.tipos_abertos, self.painel_aberto) = (!self.tipos_abertos, false);
                             }
                             let altura = ((area.height() - 220.0) / 2.0).clamp(70.0, 150.0);
-                            let o = if self.ferramenta == Ferramenta::Borracha { &mut self.borracha } else { &mut self.pincel };
-                            let max = if self.ferramenta == Ferramenta::Borracha { 150.0 } else { 100.0 };
+                            let max = self.tinta().tipo.maior(self.modo_da_tinta());
+                            let o = self.tinta_mut();
                             slider_vertical(ui, &mut o.tamanho, 1.0, max, altura, Medidor::Tamanho);
                             slider_vertical(ui, &mut o.opacidade, 0.05, 1.0, altura, Medidor::Opacidade);
                         }
@@ -237,10 +237,9 @@ impl Editor {
                     && ui.ctx().pointer_interact_pos().is_some_and(|p| ui.min_rect().contains(p))
             })
             .inner;
-        if usou || self.seletor_cor.is_some() {
+        if usou || self.seletor_cor.is_some() || self.tipos_abertos {
             self.barra_usada_em = agora;
         }
-        acao
     }
 
     // ------------------------------------------------------------ seletor de cor

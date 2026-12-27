@@ -747,8 +747,8 @@ impl Roteiro {
             ("visor", |l| vec![l.botoes["Visor"]], "b1_visor"),
             ("arrastar a cena", |l| reta(l.canvas.center(), vec2(60.0, 30.0)), "b2_cena"),
             ("visor", |l| vec![l.botoes["Visor"]], ""),
-            ("mover o losango", |l| reta(l.chave(2), vec2(58.0 * 2.0, 0.0)), "b3_losango"),
-            ("tocar no losango", |l| vec![l.chave(4)], "b4_balao"),
+            ("segurar e mover o losango", |l| [vec![l.chave(2); 40], reta(l.chave(2), vec2(-58.0, 0.0))].concat(), "b3_losango"),
+            ("tocar no losango", |l| vec![l.chave(1)], "b4_balao"),
             ("copiar", |l| vec![l.botoes["Copiar"]], ""),
             ("tirar keyframe", |l| vec![l.botoes["Keyframe"]], "b5_tirado"),
             ("pôr keyframe", |l| vec![l.botoes["Keyframe"]], ""),
@@ -756,14 +756,14 @@ impl Roteiro {
             ("riscar para fora", |l| reta(l.canvas.center(), vec2(150.0, -150.0)), "b7_fora"),
             ("cabeça da câmera", |l| vec![l.botoes["cabeça da câmera"]], "b8_escolhida"),
             ("cabeça de novo", |l| vec![l.botoes["cabeça da câmera"]], ""),
-            ("desligar", |l| vec![l.botoes["Desligar"]], "c1_desligada"),
+            ("desligar", |l| vec![l.botoes[t!("Desligar")]], "c1_desligada"),
             ("ligar", |l| vec![l.botoes["cabeça da câmera"]], "c2_ligada"),
             ("cabeça de novo", |l| vec![l.botoes["cabeça da câmera"]], ""),
-            ("apagar", |l| vec![l.botoes["Apagar câmera"]], "c3_apagada"),
+            ("apagar", |l| vec![l.botoes[t!("Apagar câmera")]], "c3_apagada"),
         ];
         for (nome, lugar, foto) in passos {
             self.em(q, Passo::Toque(nome, lugar));
-            q += 36;
+            q += if nome.contains("segurar") { 80 } else { 36 };
             self.em(q, Passo::Codigo(ver));
             if !foto.is_empty() {
                 self.em(q, Passo::Captura(foto));
@@ -800,6 +800,7 @@ impl Roteiro {
             let pastas: Vec<String> = p.simbolos.iter().map(|s| format!("{}{}", s.nome, p.pastas.iter().find(|x| Some(x.id) == s.pasta).map(|x| format!("@{}", x.nome)).unwrap_or_default())).collect();
             if ed.projeto.camera.is_some() { eprintln!("  {}", ed.ver_camera_teste()) }
             if ed.projeto.usa_formato_5() || ed.ver_mover_teste() != "sem mover" { eprintln!("  {} | {}", ed.ver_tween_teste(), ed.ver_mover_teste()) }
+            if ed.projeto.usa_formato_5() { eprintln!("  pedaços: {} de {}", ed.pedacos_teste(), ed.projeto.duracao()) }
             if let Some((t, _)) = &app.aviso { eprintln!("  aviso: {t}") }
             eprintln!("  {} | {pastas:?}", ed.regua_teste());
             if let Some(i) = p.camadas.iter().flat_map(|c| &c.celulas).flat_map(|c| &c.simbolos).next() {
@@ -832,6 +833,21 @@ impl Roteiro {
             let mut v = vec![p; 90];
             v.extend(linha(p, ate));
             v.extend([ate; 6]);
+            v
+        }
+        fn onda(l: &L, y: f32) -> Vec<Pos2> {
+            (0..40).map(|i| i as f32 / 39.0).map(|t| no(l, 0.22 + 0.74 * t, y + 0.07 * (t * 9.0).sin())).collect()
+        }
+        /// Segura parado até o anel fechar, leva, e fica com o dedo na tela para a foto.
+        fn segurar(p: Pos2, d: egui::Vec2) -> Vec<Pos2> {
+            let mut v = vec![p; 40];
+            v.extend(linha(p, p + d));
+            v.extend([p + d; 40]);
+            v
+        }
+        fn linha_e_fica(p: Pos2, d: egui::Vec2) -> Vec<Pos2> {
+            let mut v = linha(p, p + d);
+            v.extend([p + d; 70]);
             v
         }
         fn laco(l: &L) -> Vec<Pos2> {
@@ -899,6 +915,69 @@ impl Roteiro {
                 ("copiar", |l| b(l, "Copiar"), ""),
                 ("ok", |l| b(l, "nome 1"), "a16_saiu"),
                 ("desfazer", |_| vec![], "a17_desfeito"),
+            ],
+            // os quatro pincéis e as quatro borrachas, no modo simples
+            "v11a" => &[
+                ("iniciante", |_| vec![], ""),
+                ("pincel", |_| vec![], ""),
+                ("barra", |_| vec![], ""),
+                ("tipos", |l| b(l, "tipo de pincel"), "a01_tipos"),
+                ("lápis", |l| b(l, "tipo lápis"), "a02_lapis"),
+                ("fechar", |l| vec![no(l, 0.5, 1.2)], ""),
+                ("traço", |l| onda(l, 0.12), ""),
+                ("barra", |_| vec![], ""),
+                ("tipos", |l| b(l, "tipo de pincel"), ""),
+                ("airbrush", |l| b(l, "tipo airbrush"), ""),
+                ("fechar", |l| vec![no(l, 0.5, 1.2)], ""),
+                ("traço", |l| onda(l, 0.35), "a03_airbrush"),
+                ("pressão por dedo", |_| vec![], ""),
+                ("segurar no airbrush", |l| vec![no(l, 0.9, 0.62); 60], "a04_parado"),
+                ("barra", |_| vec![], ""),
+                ("tipos", |l| b(l, "tipo de pincel"), ""),
+                ("texturizado", |l| b(l, "tipo texturizado"), ""),
+                ("fechar", |l| vec![no(l, 0.5, 1.2)], ""),
+                ("traço", |l| onda(l, 0.6), "a05_seco"),
+                ("barra", |_| vec![], ""),
+                ("tipos", |l| b(l, "tipo de pincel"), ""),
+                ("ajustes", |l| b(l, "tipo texturizado"), "a06_ajustes"),
+                ("fechar", |l| vec![no(l, 0.5, 1.2)], ""),
+                ("borracha", |_| vec![], ""),
+                ("barra", |_| vec![], ""),
+                ("tipos", |l| b(l, "tipo de pincel"), "a07_borrachas"),
+                ("texturizado", |l| b(l, "tipo texturizado"), ""),
+                ("fechar", |l| vec![no(l, 0.5, 1.2)], ""),
+                ("traço", |l| onda(l, 0.3), "a08_apagou"),
+                ("barra", |_| vec![], ""),
+                ("tipos", |l| b(l, "tipo de pincel"), ""),
+                ("airbrush", |l| b(l, "tipo airbrush"), ""),
+                ("ajustes", |l| b(l, "tipo airbrush"), "a09_ajustes"),
+                ("VOLTAR", |_| vec![], "a10_voltou"),
+            ],
+            // Tweening: fim próprio, cortar, levar, esticar, ímã, End e a trava de eixo
+            "v11b" => &[
+                ("montar", |_| vec![], ""),
+                ("abrir", |l| linha(l.puxador, l.puxador - vec2(0.0, 220.0)), ""),
+                ("nova camada", |l| b(l, "nova camada"), ""),
+                ("tweening", |l| b(l, "Tweening"), ""),
+                ("usar symbol", |l| b(l, "ok symbol"), ""),
+                ("escolher", |_| vec![], ""),
+                ("usar", |l| b(l, "colocar"), ""),
+                ("andar", |l| linha(l.frame(1, 2), l.frame(1, 2) - vec2(290.0, 0.0)), ""),
+                ("arrastar", |l| linha(l.botoes["pivô"] + vec2(0.0, 24.0), l.botoes["pivô"] + vec2(90.0, -10.0)), "b01_faixa"),
+                ("no meio: rolar", |l| linha_e_fica(pos2(130.0, l.frame(1, 0).y), vec2(232.0, 0.0)), ""),
+                ("cortar", |l| b(l, "cortar"), "b02_cortado"),
+                ("no meio: rolar um pouco", |l| linha_e_fica(pos2(300.0, l.frame(1, 0).y), vec2(-58.0, 0.0)), ""),
+                ("no meio: segurar e levar", |l| segurar(pos2(240.0, l.frame(1, 0).y), vec2(62.0, 0.0)), "b03_levando"),
+                ("DESFAZER", |_| vec![], "b04_desfeito"),
+                ("no meio: levar um keyframe", |l| segurar(l.frame(1, 4) - vec2(29.0, 0.0), vec2(-60.0, 0.0)), "b05_keyframe"),
+                ("no meio: arrastar rápido só rola", |l| linha_e_fica(pos2(300.0, l.frame(1, 0).y), vec2(-150.0, 0.0)), "b05b_rolou"),
+                ("no meio: puxar o fim", |l| linha_e_fica(b(l, "aba fim")[0], vec2(60.0, 0.0)), "b06_esticando"),
+                ("no meio: ir ao fim", |l| linha_e_fica(pos2(350.0, l.frame(1, 0).y), vec2(-340.0, 0.0)), ""),
+                ("keyframe", |l| b(l, "Keyframe"), "b07_keyframe_no_fim"),
+                ("eixo", |l| b(l, "eixo"), ""),
+                ("no meio: arrastar travado", |l| linha_e_fica(l.botoes["pivô"] + vec2(0.0, 24.0), vec2(-90.0, 34.0)), "b08_eixo"),
+                ("lista", |_| vec![], "b09_opcoes"),
+                ("VOLTAR", |_| vec![], "b10_final"),
             ],
             // prender, soltar, longe, preso na tela, máscara
             "v10b" => &[
@@ -1155,6 +1234,9 @@ impl Roteiro {
         for &(nome, lugar, foto) in passos {
             match nome {
                 "pincel" => self.em(q, Passo::Codigo(|app, _| app.editor.as_mut().unwrap().usar_ferramenta(Ferramenta::Pincel))),
+                "pressão por dedo" => self.em(q, Passo::Codigo(|app, _| app.editor.as_mut().unwrap().tinta_mut().pressao_dedo = true)),
+                "barra" => self.em(q, Passo::Codigo(|app, _| app.editor.as_mut().unwrap().mostrar_barra_teste(true))),
+                "borracha" => self.em(q, Passo::Codigo(|app, _| app.editor.as_mut().unwrap().usar_ferramenta(Ferramenta::Borracha))),
                 "montar" => self.em(q, Passo::Codigo(|app, _| {
                     use clipbook_nucleo::{Celula, Instancia, Simbolo};
                     let ed = app.editor.as_mut().unwrap();
@@ -1214,9 +1296,20 @@ impl Roteiro {
                 "biblioteca" => self.em(q, Passo::Codigo(|app, _| app.editor.as_mut().unwrap().abrir_menu_teste(Some("biblioteca")))),
                 "escolher" => self.em(q, Passo::Codigo(|app, _| app.editor.as_mut().unwrap().biblioteca_teste())),
                 "marcar" => self.em(q, Passo::Codigo(|app, _| app.editor.as_mut().unwrap().trazer_teste())),
+                "DESFAZER" => self.em(q, Passo::Codigo(|app, c| app.editor.as_mut().unwrap().desfazer(c.input(|i| i.time)))),
+                "lista" => self.em(q, Passo::Codigo(|app, _| app.editor.as_mut().unwrap().abrir_menu_teste(Some("lista")))),
+                _ if nome.starts_with("no meio") => {
+                    self.em(q, Passo::Toque(nome, lugar));
+                    if !foto.is_empty() {
+                        self.em(q + 66, Passo::Captura(foto));
+                    }
+                    q += 105;
+                    self.em(q, Passo::Codigo(ver));
+                    continue;
+                }
                 _ => self.em(q, Passo::Toque(nome, lugar)),
             }
-            q += if nome.contains("segurar") { 150 } else if nome == "laço" || nome.contains("traço") { 75 } else { 46 };
+            q += if nome.contains("segurar") { 150 } else if nome == "laço" || nome.ends_with("airbrush") || nome.contains("traço") { 75 } else { 46 };
             self.em(q, Passo::Codigo(ver));
             if !foto.is_empty() {
                 self.em(q, Passo::Captura(foto));
@@ -1370,7 +1463,7 @@ impl Roteiro {
 
     pub fn passo(&mut self, app: &mut ClipBookApp, ctx: &egui::Context) {
         if !self.montado {
-            if let Ok(v) = std::env::var("CLIPBOOK_ROTEIRO_AVANCADO").and_then(|v| if v.starts_with("v09") || v.starts_with("v10") { Ok(v) } else { Err(std::env::VarError::NotPresent) }) {
+            if let Ok(v) = std::env::var("CLIPBOOK_ROTEIRO_AVANCADO").and_then(|v| if v.starts_with("v09") || v.starts_with("v10") || v.starts_with("v11") { Ok(v) } else { Err(std::env::VarError::NotPresent) }) {
                 self.montar_v09(&v);
             } else if std::env::var("CLIPBOOK_ROTEIRO_AVANCADO").is_ok_and(|v| v == "fotos") {
                 self.montar_fotos();

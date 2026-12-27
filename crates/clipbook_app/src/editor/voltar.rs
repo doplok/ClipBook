@@ -43,7 +43,7 @@ impl Editor {
         if self.camada_config.take().is_some() {
             return true;
         }
-        for aberto in [&mut self.painel_camadas, &mut self.ficha, &mut self.painel_onion, &mut self.painel_aberto, &mut self.simbolos.gaveta, &mut self.tw.grafico, &mut self.tw.prendendo] {
+        for aberto in [&mut self.painel_camadas, &mut self.ficha, &mut self.painel_onion, &mut self.tipos_abertos, &mut self.painel_aberto, &mut self.simbolos.gaveta, &mut self.tw.grafico, &mut self.tw.prendendo] {
             if std::mem::take(aberto) {
                 return true;
             }

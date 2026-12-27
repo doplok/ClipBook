@@ -616,7 +616,7 @@ impl Projeto {
             // na camada Tweening, o trecho do symbol que sai fica vazio; a camada fica
             for t in l.iter_mut().filter_map(|c| c.tween.as_mut()) {
                 for k in t.chaves.iter_mut().filter(|k| !(k.vazio && k.i.simbolo == 0) && sai(&k.i)) {
-                    (k.vazio, k.tween, k.i.simbolo) = (true, None, 0);
+                    (k.vazio, k.tween, k.fim, k.i.simbolo) = (true, None, None, 0);
                 }
             }
         }
@@ -879,6 +879,9 @@ impl Projeto {
         self.tirar_instancias(&|i| !ids.contains(&i.simbolo) || i.formato.as_ref().is_some_and(|f| !f.valido()));
         for l in std::iter::once(&mut self.camadas).chain(self.simbolos.iter_mut().map(|s| &mut s.camadas)) {
             l.retain_mut(|c| c.tween.as_mut().is_none_or(|t| t.arrumar()));
+            // até a 1.0.1 o tweening não dizia onde acabava: ia até o fim da animação
+            let total = duracao(l) as f64;
+            l.iter_mut().filter_map(|c| c.tween.as_mut()).for_each(|t| t.por_em_ordem(total));
         }
         self.sem_listas_vazias();
         let mut listas = std::mem::take(&mut self.simbolos);

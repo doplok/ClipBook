@@ -194,6 +194,12 @@ impl Editor {
         } else if r.clicked() {
             item = Some(Item::Grade);
         }
+        if self.layout == crate::configuracoes::Layout::Avancado {
+            let r = linha_com_icone(ui, largura, crate::icones::Icone::Eixo, t!("Trava de eixo"), t!("arrastar só para os lados, ou só para cima e para baixo"), Direita::Alternar(self.eixo.ligado));
+            if r.clicked_on_switch || r.clicked() {
+                self.trocar_eixo();
+            }
+        }
         separador(ui, largura);
         if linha(ui, largura, t!("Adicionar imagem"), t!("PNG ou JPG, vira uma seleção para posicionar"), Direita::Nada).clicked() {
             item = Some(Item::Imagem);
@@ -363,6 +369,7 @@ enum Direita {
 }
 
 struct RespostaLinha {
+    lugar: Rect,
     clicou: bool,
     clicked_on_switch: bool,
 }
@@ -374,6 +381,18 @@ impl RespostaLinha {
 }
 
 fn linha(ui: &mut Ui, largura: f32, titulo: &str, sub: &str, direita: Direita) -> RespostaLinha {
+    linha_a_partir(ui, largura, 10.0, titulo, sub, direita)
+}
+
+fn linha_com_icone(ui: &mut Ui, largura: f32, icone: crate::icones::Icone, titulo: &'static str, sub: &str, direita: Direita) -> RespostaLinha {
+    let r = linha_a_partir(ui, largura, 44.0, titulo, sub, direita);
+    let c = r.lugar;
+    marcar_lugar(ui, titulo, pos2(c.max.x - 32.0, c.center().y));
+    crate::icones::desenhar(ui.painter(), crate::icones::area(pos2(c.min.x + 23.0, c.center().y), 24.0), icone, DESTAQUE);
+    r
+}
+
+fn linha_a_partir(ui: &mut Ui, largura: f32, x: f32, titulo: &str, sub: &str, direita: Direita) -> RespostaLinha {
     let (r, resp) = ui.allocate_exact_size(vec2(largura, 56.0), Sense::click());
     let p = ui.painter().clone();
     if titulo == "Mover a cena toda" {
@@ -382,8 +401,8 @@ fn linha(ui: &mut Ui, largura: f32, titulo: &str, sub: &str, direita: Direita) -
     if resp.is_pointer_button_down_on() || resp.hovered() {
         p.rect_filled(r, 12, PAINEL_CLARO.gamma_multiply(0.6));
     }
-    p.text(pos2(r.min.x + 10.0, r.center().y - 9.0), Align2::LEFT_CENTER, crate::idioma::tr(&titulo), FontId::proportional(16.5), TEXTO);
-    p.text(pos2(r.min.x + 10.0, r.center().y + 11.0), Align2::LEFT_CENTER, crate::idioma::tr(&sub), FontId::proportional(12.5), TEXTO_FRACO);
+    p.text(pos2(r.min.x + x, r.center().y - 9.0), Align2::LEFT_CENTER, crate::idioma::tr(&titulo), FontId::proportional(16.5), TEXTO);
+    p.text(pos2(r.min.x + x, r.center().y + 11.0), Align2::LEFT_CENTER, crate::idioma::tr(&sub), FontId::proportional(12.5), TEXTO_FRACO);
     let mut no_botao = false;
     match direita {
         Direita::Nada => {}
@@ -405,7 +424,7 @@ fn linha(ui: &mut Ui, largura: f32, titulo: &str, sub: &str, direita: Direita) -
             p.line_segment([pos2(chave.min.x - 14.0, r.min.y + 14.0), pos2(chave.min.x - 14.0, r.max.y - 14.0)], Stroke::new(1.0, PAINEL_CLARO));
         }
     }
-    RespostaLinha { clicou: resp.clicked() && !no_botao, clicked_on_switch: no_botao }
+    RespostaLinha { clicou: resp.clicked() && !no_botao, clicked_on_switch: no_botao, lugar: r }
 }
 
 type LugaresDaTela = std::collections::BTreeMap<&'static str, eframe::egui::Pos2>;
